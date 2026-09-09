@@ -124,10 +124,6 @@ export default function Login({ onLogin }) {
               <Text style={styles.submitButtonText}>Entrar</Text>
             )}
           </TouchableOpacity>
-
-          <Text style={styles.footerText}>
-            Cuentas demo:{'\n'}docente / 123 | director / 123
-          </Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -137,6 +133,7 @@ export default function Login({ onLogin }) {
 const styles = StyleSheet.create({
   outerContainer: {
     flex: 1,
+    minHeight: '100%',
     backgroundColor: '#eff6ff',
   },
   scrollContent: {
@@ -144,7 +141,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    paddingTop: 'max(env(safe-area-inset-top), 40px)',
+    paddingTop: 'max(env(safe-area-inset-top), 24px)',
+    paddingBottom: 'max(env(safe-area-inset-bottom), 24px)',
   },
   card: {
     width: '100%',
