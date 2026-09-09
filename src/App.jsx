@@ -238,7 +238,7 @@ function AppContent() {
   }
 
   const mainContent = (
-    <View style={[styles.appContainer, { backgroundColor: activeThemeObj.colors.bgApp }]}>
+    <View style={[styles.appContainer, { backgroundColor: activeThemeObj.colors.bgMobile }]}>
       {/* Toast Notification */}
       {toast && (
         <View style={styles.toastContainer}>
