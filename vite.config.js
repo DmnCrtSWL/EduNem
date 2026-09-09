@@ -17,8 +17,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
       manifest: {
-        name: 'EduApp - Control Escolar Inteligente',
-        short_name: 'EduApp',
+        name: 'EduNem - Control Escolar Inteligente',
+        short_name: 'EduNem',
         description: 'Plataforma mobile-first para docentes',
         theme_color: '#ffffff',
         background_color: '#ffffff',
