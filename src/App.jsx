@@ -329,7 +329,7 @@ function AppContent() {
 
           {/* Bottom Navigation Bar */}
           {activeRole === 'teacher' && (
-            <View style={[styles.bottomNav, { backgroundColor: activeThemeObj.colors.bgRow, borderTopColor: activeThemeObj.colors.borderLight }]}>
+            <View style={[styles.bottomNav, { backgroundColor: activeThemeObj.colors.bgRow, borderColor: activeThemeObj.colors.borderLight }]}>
               <TouchableOpacity
                 style={styles.navItem}
                 onPress={() => setActiveTab('pulse')}
@@ -541,14 +541,21 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   bottomNav: {
-    height: 56,
+    height: 60,
     backgroundColor: '#ffffff',
-    borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 2,
+    paddingHorizontal: 12,
+    marginHorizontal: 16,
+    marginBottom: 'max(env(safe-area-inset-bottom), 16px)',
+    borderRadius: 30,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 10,
+    borderWidth: 1,
   },
   navItem: {
     flex: 1,

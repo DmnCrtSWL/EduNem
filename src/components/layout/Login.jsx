@@ -144,6 +144,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
+    paddingTop: 'max(env(safe-area-inset-top), 40px)',
   },
   card: {
     width: '100%',
