@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 8,
-    paddingBottom: 110,
+    paddingBottom: 120,
   },
   header: {
     marginBottom: 20,

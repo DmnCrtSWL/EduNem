@@ -370,6 +370,7 @@ export default function TeacherSchedule({ simulatedTime, onSimulateTime, onSelec
 const styles = StyleSheet.create({
   container: {
     padding: 16,
+    paddingBottom: 120,
   },
   topRow: {
     flexDirection: 'row',

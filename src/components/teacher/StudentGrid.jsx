@@ -109,11 +109,14 @@ export default function StudentGrid({ groups, selectedGroupId, group, isClassInS
           </View>
         </View>
 
-        {filteredStudents.map((s) => {
+        {filteredStudents.map((s, index) => {
           const isAbsent = s.attendance === 'absent';
           const hasTeacherNote = Boolean(s.teacherNote && s.teacherNote.trim() !== '');
           const hasSocialNote = Boolean(s.socialNote && !s.socialNote.includes('Ninguna'));
           const isException = s.status === 'exception' && !isAbsent;
+
+          // Zebra striping
+          const rowBgColor = index % 2 === 0 ? theme.colors.bgRow : theme.colors.bgApp;
 
           return (
             <TouchableOpacity
@@ -121,7 +124,7 @@ export default function StudentGrid({ groups, selectedGroupId, group, isClassInS
               style={[
                 styles.rosterRow,
                 {
-                  backgroundColor: isAbsent ? theme.colors.bgDanger : isException ? theme.colors.bgWarn : theme.colors.bgRow,
+                  backgroundColor: isAbsent ? theme.colors.bgDanger : isException ? theme.colors.bgWarn : rowBgColor,
                   borderBottomColor: theme.colors.borderLight
                 },
                 !isClassInSession && styles.rowDisabled
@@ -351,7 +354,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   listContent: {
-    paddingBottom: 24,
+    paddingBottom: 120, // Huge padding to clear the absolute bottomNav!
   },
   rosterRow: {
     flexDirection: 'row',

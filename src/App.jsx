@@ -541,6 +541,10 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   bottomNav: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     height: 60,
     backgroundColor: '#ffffff',
     flexDirection: 'row',
