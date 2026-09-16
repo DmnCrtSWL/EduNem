@@ -628,16 +628,3 @@ export function detectActiveGroupByTime(dateObj = new Date(), teacherName = null
 
   return { group: pool[0] || mockGroups[0], matchType: 'nearby', cdmxTime: cdmxDate };
 }
-    }
-  }
-
-  // 2. If not strictly in session, find upcoming class today or first of today for this teacher
-  const todayClasses = pool.filter(g => g.scheduleRule && g.scheduleRule.days && g.scheduleRule.days.includes(day));
-  if (todayClasses.length > 0) {
-    const upcoming = todayClasses.find(g => (g.scheduleRule.startHour * 60 + g.scheduleRule.startMin) >= currentMinutes);
-    return { group: upcoming || todayClasses[0], matchType: 'today', cdmxTime: cdmxDate };
-  }
-
-  // 3. Fallback to first group in the teacher's pool
-  return { group: pool[0] || mockGroups[0], matchType: 'nearby', cdmxTime: cdmxDate };
-}

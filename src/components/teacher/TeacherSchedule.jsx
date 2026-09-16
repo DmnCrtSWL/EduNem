@@ -79,7 +79,6 @@ export default function TeacherSchedule({ groups, currentUser, simulatedTime, on
           });
         });
       });
-      });
     });
     return blocks.sort((a, b) => (a.startH * 60 + a.startM) - (b.startH * 60 + b.startM));
   }, [groups, currentUser]);
