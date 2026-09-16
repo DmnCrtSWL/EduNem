@@ -67,15 +67,19 @@ export default function TeacherSchedule({ groups, currentUser, simulatedTime, on
           const eH = String(rule.endHour).padStart(2, '0');
           const eM = String(rule.endMin).padStart(2, '0');
           
-          events.push({
+          blocks.push({
             id: `${g.id}-${day}-${sH}${sM}`,
             day,
             startH: rule.startHour,
             startM: rule.startMin,
             endH: rule.endHour,
             endM: rule.endMin,
+            timeStr: `${sH}:${sM} - ${eH}:${eM}`,
             title: g.name,
-            classroom: g.classroom || 'Aula'
+            classroom: g.classroom || 'Aula',
+            color,
+            bg,
+            border
           });
         });
       });
