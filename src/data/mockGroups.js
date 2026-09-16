@@ -100,7 +100,7 @@ function generateStudents(count, groupId, startId = 1) {
     }
     
     const hasNote = i % 3 === 0 || i === 2 || i === 7;
-    const note = hasNote ? socialNotes[i % socialNotes.length] : socialNotes[0];
+    const note = '';
 
     rawStudents.push({
       name: fullName,
@@ -124,12 +124,7 @@ function generateStudents(count, groupId, startId = 1) {
         attendance: Math.floor(88 + (i % 12)),
         grade: (7.2 + (i % 28) * 0.1).toFixed(1)
       },
-      comments: (i % 2 === 0) ? [
-        { author: 'Prof. Ruiz (Matemáticas)', date: 'Hace 2 días', text: 'Excelente participación en la resolución de ecuaciones cuadráticas. Muestra mucho interés.' },
-        { author: 'Profa. Elena (Historia)', date: 'La semana pasada', text: 'Le cuesta concentrarse al final de la clase, pero siempre cumple con sus tareas.' }
-      ] : (i % 3 === 0) ? [
-        { author: 'Prof. Gómez (Física)', date: 'Ayer', text: 'Llegó sin material para la práctica de laboratorio por segunda vez consecutiva.' }
-      ] : []
+      comments: []
     });
   }
 
