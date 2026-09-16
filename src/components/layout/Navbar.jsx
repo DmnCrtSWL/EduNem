@@ -58,15 +58,6 @@ export default function Navbar({ activeRole, onRoleChange, theme, onToggleTheme,
           elevation: 8,
         }
       ]}>
-        <View style={styles.brandRow}>
-          <View style={styles.badgeSep}>
-            <Text style={styles.badgeSepText}>SEP</Text>
-          </View>
-          <View>
-            <Text style={[styles.title, { color: isDark ? '#f8fafc' : '#0f172a' }]}>EduNEM Pro • Ecosistema Digital</Text>
-            <Text style={[styles.subtitle, { color: isDark ? '#94a3b8' : '#64748b' }]}>Secundaria Técnica #45 Vicente Guerrero • Michoacán</Text>
-          </View>
-        </View>
 
         <View style={styles.actionsRow}>
           {currentUser && (
