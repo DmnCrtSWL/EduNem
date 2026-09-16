@@ -6,7 +6,7 @@ import { useTheme } from '../../context/ThemeContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-export default function StudentProfileModal({ student, group, monthlyPlans, onClose, onUpdateStudent, onTriggerSOS }) {
+export default function StudentProfileModal({ student, group, monthlyPlans, onClose, onUpdateStudent, onTriggerSOS, isClassInSession = true }) {
   const { theme } = useTheme();
   const [activeTab, setActiveTab] = useState('registro'); // 'registro', 'expediente', 'evaluacion'
 

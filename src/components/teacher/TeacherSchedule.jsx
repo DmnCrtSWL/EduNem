@@ -33,14 +33,13 @@ const SCHEDULE_BLOCKS = [
   { id: '2b', day: 5, startH: 8, startM: 40, endH: 10, endM: 20, timeStr: '08:40 - 10:20', title: '2°B - Matemáticas II', room: 'Aula 12 - Edificio B', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' }
 ];
 
-export default function TeacherSchedule({ groups, currentUser, simulatedTime, onSimulateTime, onSelectGroup, onNavigateToList }) {
+export default function TeacherSchedule({ groups, currentUser, onSelectGroup, onNavigateToList }) {
   const { theme } = useTheme();
   const [pushEnabled, setPushEnabled] = useState(true);
   const [pushMinutes, setPushMinutes] = useState('5');
   const [showNotifyConfig, setShowNotifyConfig] = useState(false);
   const [calendarView, setCalendarView] = useState('today');
-  const [showDemoTools, setShowDemoTools] = useState(false);
-
+  
   const activeBlocks = React.useMemo(() => {
     if (!groups || groups.length === 0) return SCHEDULE_BLOCKS;
     const teacherGroups = currentUser && currentUser.name
@@ -87,7 +86,7 @@ export default function TeacherSchedule({ groups, currentUser, simulatedTime, on
     return blocks.sort((a, b) => (a.startH * 60 + a.startM) - (b.startH * 60 + b.startM));
   }, [groups, currentUser]);
 
-  const cdmxDate = simulatedTime || new Date();
+  const cdmxDate = new Date();
   const currentDayNum = cdmxDate.getDay();
   const todayDayId = (currentDayNum >= 1 && currentDayNum <= 5) ? currentDayNum : 1;
   const timeString = cdmxDate.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: true });
@@ -102,16 +101,8 @@ export default function TeacherSchedule({ groups, currentUser, simulatedTime, on
     onNavigateToList();
   };
 
-  const handleSimulateSlot = (h, m, groupId) => {
-    const now = new Date();
-    const simDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
-    if (onSimulateTime) onSimulateTime(simDate, groupId);
-  };
-
-  const handleResetLiveClock = () => {
-    if (onSimulateTime) onSimulateTime(null, null);
-  };
-
+  
+  
   return (
     <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.bgMobile }]}>
       {/* Top Header */}

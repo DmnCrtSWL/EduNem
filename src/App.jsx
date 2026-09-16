@@ -56,8 +56,7 @@ function AppContent() {
   };
   const [groups, setGroups] = useState(initialGroups);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
-  const [simulatedTime, setSimulatedTime] = useState(null);
-
+  
   const { width } = useWindowDimensions();
   const isLargeScreen = Platform.OS === 'web' && width > 500;
 
@@ -93,8 +92,7 @@ function AppContent() {
     loadData();
   }, []);
 
-  const [simulatedGroupSession, setSimulatedGroupSession] = useState(null);
-
+  
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
@@ -106,8 +104,27 @@ function AppContent() {
   const currentTeacherGroups = teacherGroups.length > 0 ? teacherGroups : groups;
 
   const currentGroup = currentTeacherGroups.find(g => g.id === selectedGroupId) || currentTeacherGroups[0] || groups[0];
-  const activeResult = detectActiveGroupByTime(simulatedTime || new Date(), currentUser?.name, currentTeacherGroups);
-  const isClassInSession = simulatedGroupSession ? currentGroup.id === simulatedGroupSession : currentGroup.id === activeResult.group.id;
+  
+  const activeResult = detectActiveGroupByTime(new Date(), currentUser?.name, currentTeacherGroups);
+
+  const cdmxString = new Date().toLocaleString('en-US', { timeZone: 'America/Mexico_City' });
+  const cdmxDate = new Date(cdmxString);
+  const day = cdmxDate.getDay();
+  const currentMinutes = cdmxDate.getHours() * 60 + cdmxDate.getMinutes();
+
+  let isClassInSession = false;
+  const rules = currentGroup.scheduleRules || (currentGroup.scheduleRule ? [currentGroup.scheduleRule] : []);
+  for (const rule of rules) {
+    if (rule.days && rule.days.includes(day)) {
+      const startMin = rule.startHour * 60 + rule.startMin;
+      const endMin = rule.endHour * 60 + rule.endMin;
+      // In session during class OR within 30 minutes after class
+      if (currentMinutes >= startMin && currentMinutes <= (endMin + 30)) {
+        isClassInSession = true;
+        break;
+      }
+    }
+  }
 
   const handleSimulateTime = (dateObj, forcedGroupId) => {
     setSimulatedTime(dateObj);
@@ -123,39 +140,7 @@ function AppContent() {
     }
   };
 
-  const handleSimulateClassClock = (groupId) => {
-    const targetGroup = currentTeacherGroups.find(g => g.id === groupId) || currentTeacherGroups[0];
-    const rule = (targetGroup.scheduleRules && targetGroup.scheduleRules.length > 0) ? targetGroup.scheduleRules[0] : targetGroup.scheduleRule;
-    const now = new Date();
-    const validDay = (rule.days && rule.days.length > 0) ? rule.days[0] : 1;
-    const currentDay = now.getDay();
-    const dayDiff = validDay - currentDay;
-    const simDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayDiff, rule.startHour, rule.startMin + 15, 0);
-    handleSimulateTime(simDate, groupId);
-  };
-
-  const handleToggleAbsence = (studentId) => {
-    setGroups(prev => {
-      const next = prev.map(g => {
-        return {
-          ...g,
-          students: g.students.map(s => {
-            if (s.id !== studentId) return s;
-            const nextAttendance = s.attendance === 'absent' ? 'present' : 'absent';
-            return {
-              ...s,
-              attendance: nextAttendance,
-              status: nextAttendance === 'absent' ? 'exception' : 'ok'
-            };
-          })
-        };
-      });
-      saveGroups(next);
-      return next;
-    });
-    showToast('🚫 Inasistencia registrada en 1 tap');
-  };
-
+  
   const handleUpdateStudent = (studentId, updates) => {
     setGroups(prev => {
       const next = prev.map(g => {
@@ -285,8 +270,7 @@ function AppContent() {
                   onSelectGroup={setSelectedGroupId}
                   group={currentGroup}
                   isClassInSession={isClassInSession}
-                  onSimulateClassTime={() => handleSimulateClassClock(currentGroup.id)}
-                  onStudentClick={(s) => setSelectedStudentForProfile(s)}
+                                    onStudentClick={(s) => setSelectedStudentForProfile(s)}
                   onToggleAbsence={handleToggleAbsence}
                   onRequestToggleAbsence={(s) => setStudentToConfirmAbsence(s)}
                 />
@@ -296,9 +280,7 @@ function AppContent() {
                 <TeacherSchedule
                   groups={groups}
                   currentUser={currentUser}
-                  simulatedTime={simulatedTime}
-                  onSimulateTime={handleSimulateTime}
-                  onSelectGroup={(id) => {
+                                                      onSelectGroup={(id) => {
                     setSelectedGroupId(id);
                     showToast(`Grupo activado: ${groups.find(g => g.id === id)?.name}`);
                   }}
@@ -423,6 +405,7 @@ function AppContent() {
           student={selectedStudentForProfile}
           group={currentGroup}
           monthlyPlans={monthlyPlans}
+          isClassInSession={isClassInSession}
           onClose={() => setSelectedStudentForProfile(null)}
           onUpdateStudent={handleUpdateStudent}
           onTriggerSOS={handleOpenSOS}

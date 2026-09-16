@@ -30,7 +30,7 @@ function usePendingCount() {
   return count;
 }
 
-export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, group, isClassInSession = true, onSimulateClassTime, onStudentClick, onToggleAbsence, onRequestToggleAbsence }) {
+export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, group, isClassInSession = true, onStudentClick, onToggleAbsence, onRequestToggleAbsence }) {
   const { theme } = useTheme();
   const pendingCount = usePendingCount();
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
@@ -95,12 +95,6 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
             <Text style={[styles.bannerDescription, { color: theme.colors.textMain }]}>
               Estás consultando la lista de <Text style={styles.boldText}>{group.name}</Text> (Horario: {group.schedule}).
             </Text>
-            {onSimulateClassTime && (
-              <TouchableOpacity style={[styles.demoButton, { backgroundColor: theme.colors.warn }]} onPress={onSimulateClassTime} activeOpacity={0.8}>
-                <Icon name="clock" size={14} color="#ffffff" />
-                <Text style={styles.demoButtonText}>⚡ Demo: Situar reloj en hora de esta clase</Text>
-              </TouchableOpacity>
-            )}
           </View>
         )}
 
@@ -155,12 +149,10 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
                 !isClassInSession && styles.rowDisabled
               ]}
               onPress={() => {
-                if (!isClassInSession) return;
                 onStudentClick(s);
               }}
               activeOpacity={isClassInSession ? 0.7 : 1}
-              disabled={!isClassInSession}
-            >
+              >
               {/* Student Info */}
               <View style={styles.studentInfoRow}>
                 <Text style={[styles.listNumber, { color: isAbsent ? theme.colors.danger : theme.colors.textMuted }]}>
