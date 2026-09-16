@@ -50,7 +50,8 @@ export default function TeacherSchedule({ groups, currentUser, simulatedTime, on
 
     const blocks = [];
     sourceGroups.forEach(g => {
-      if (!g.scheduleRule || !g.scheduleRule.days) return;
+      const rules = g.scheduleRules || (g.scheduleRule ? [g.scheduleRule] : []);
+      if (rules.length === 0) return;
       const isMath = g.subject.includes('Matemáticas');
       const isCie = g.subject.includes('Ciencias');
       const isHis = g.subject.includes('Historia');
@@ -58,26 +59,26 @@ export default function TeacherSchedule({ groups, currentUser, simulatedTime, on
       const bg = isMath ? '#ecfdf5' : isCie ? '#f0fdfa' : isHis ? '#fffbeb' : '#eff6ff';
       const border = isMath ? '#a7f3d0' : isCie ? '#99f6e4' : isHis ? '#fde68a' : '#bfdbfe';
 
-      g.scheduleRule.days.forEach(day => {
-        const sH = String(g.scheduleRule.startHour).padStart(2, '0');
-        const sM = String(g.scheduleRule.startMin).padStart(2, '0');
-        const eH = String(g.scheduleRule.endHour).padStart(2, '0');
-        const eM = String(g.scheduleRule.endMin).padStart(2, '0');
-        blocks.push({
-          id: g.id,
-          day,
-          startH: g.scheduleRule.startHour,
-          startM: g.scheduleRule.startMin,
-          endH: g.scheduleRule.endHour,
-          endM: g.scheduleRule.endMin,
-          timeStr: `${sH}:${sM} - ${eH}:${eM}`,
-          title: g.name,
-          room: g.classroom,
-          color,
-          bg,
-          border,
-          teacherName: g.teacherName
+      rules.forEach(rule => {
+        if (!rule.days) return;
+        rule.days.forEach(day => {
+          const sH = String(rule.startHour).padStart(2, '0');
+          const sM = String(rule.startMin).padStart(2, '0');
+          const eH = String(rule.endHour).padStart(2, '0');
+          const eM = String(rule.endMin).padStart(2, '0');
+          
+          events.push({
+            id: `${g.id}-${day}-${sH}${sM}`,
+            day,
+            startH: rule.startHour,
+            startM: rule.startMin,
+            endH: rule.endHour,
+            endM: rule.endMin,
+            title: g.name,
+            classroom: g.classroom || 'Aula'
+          });
         });
+      });
       });
     });
     return blocks.sort((a, b) => (a.startH * 60 + a.startM) - (b.startH * 60 + b.startM));

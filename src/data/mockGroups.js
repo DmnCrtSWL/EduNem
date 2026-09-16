@@ -377,10 +377,13 @@ export const mockGroups = [
     subject: 'Formación Cívica y Ética',
     campoFormativo: 'Ética, Naturaleza y Sociedades',
     classroom: 'Aula 2D',
-    teacherId: 'usr_1',
-    teacherName: 'Profe Ricardo',
-    schedule: '10:20 - 11:10 hrs (Lun a Vie)',
-    scheduleRule: { days: [1, 2, 3, 4, 5], startHour: 10, startMin: 20, endHour: 11, endMin: 10 },
+    teacherId: 'usr_5',
+    teacherName: 'Francisco MP',
+    schedule: 'Jue 09:10 - 10:00 / Vie 11:10 - 12:00',
+    scheduleRules: [
+      { days: [4], startHour: 9, startMin: 10, endHour: 10, endMin: 0 },
+      { days: [5], startHour: 11, startMin: 10, endHour: 12, endMin: 0 }
+    ],
     totalStudents: students2D.length,
     students: students2D
   },
@@ -423,10 +426,13 @@ export const mockGroups = [
     subject: 'Formación Cívica y Ética',
     campoFormativo: 'Ética, Naturaleza y Sociedades',
     classroom: 'Aula 2A',
-    teacherId: 'usr_1',
-    teacherName: 'Profe Ricardo',
-    schedule: '08:00 - 08:50 hrs (Lun a Vie)',
-    scheduleRule: { days: [1, 2, 3, 4, 5], startHour: 8, startMin: 0, endHour: 8, endMin: 50 },
+    teacherId: 'usr_5',
+    teacherName: 'Francisco MP',
+    schedule: 'Lun 13:40 - 14:30 / Jue 12:50 - 13:40',
+    scheduleRules: [
+      { days: [1], startHour: 13, startMin: 40, endHour: 14, endMin: 30 },
+      { days: [4], startHour: 12, startMin: 50, endHour: 13, endMin: 40 }
+    ],
     totalStudents: students2A.length,
     students: students2A
   },
@@ -438,10 +444,13 @@ export const mockGroups = [
     subject: 'Formación Cívica y Ética',
     campoFormativo: 'Ética, Naturaleza y Sociedades',
     classroom: 'Aula 2B',
-    teacherId: 'usr_1',
-    teacherName: 'Profe Ricardo',
-    schedule: '08:50 - 09:40 hrs (Lun a Vie)',
-    scheduleRule: { days: [1, 2, 3, 4, 5], startHour: 8, startMin: 50, endHour: 9, endMin: 40 },
+    teacherId: 'usr_5',
+    teacherName: 'Francisco MP',
+    schedule: 'Lun 12:50 - 13:40 / Mié 07:30 - 08:20',
+    scheduleRules: [
+      { days: [1], startHour: 12, startMin: 50, endHour: 13, endMin: 40 },
+      { days: [3], startHour: 7, startMin: 30, endHour: 8, endMin: 20 }
+    ],
     totalStudents: students2B.length,
     students: students2B
   },
@@ -573,12 +582,12 @@ export const mockGroups = [
  * Smart CDMX Time Matching Algorithm
  * Given a Date object (or simulated time), determines which group is currently in session or upcoming.
  */
+
 export function detectActiveGroupByTime(dateObj = new Date(), teacherName = null, groupsList = mockGroups) {
-  // Convert current time to Mexico City (CDMX) time components
   const cdmxString = dateObj.toLocaleString('en-US', { timeZone: 'America/Mexico_City' });
   const cdmxDate = new Date(cdmxString);
   
-  const day = cdmxDate.getDay(); // 0 (Sun) to 6 (Sat)
+  const day = cdmxDate.getDay(); 
   const hour = cdmxDate.getHours();
   const min = cdmxDate.getMinutes();
   const currentMinutes = hour * 60 + min;
@@ -589,14 +598,36 @@ export function detectActiveGroupByTime(dateObj = new Date(), teacherName = null
 
   const pool = candidateGroups.length > 0 ? candidateGroups : (groupsList || mockGroups);
 
-  // 1. Check if any group is strictly in session right now for this teacher/pool
   for (const g of pool) {
-    if (g.scheduleRule && g.scheduleRule.days && g.scheduleRule.days.includes(day)) {
-      const startMin = g.scheduleRule.startHour * 60 + g.scheduleRule.startMin;
-      const endMin = g.scheduleRule.endHour * 60 + g.scheduleRule.endMin;
-      if (currentMinutes >= startMin && currentMinutes <= endMin) {
-        return { group: g, matchType: 'exact', cdmxTime: cdmxDate };
+    const rules = g.scheduleRules || (g.scheduleRule ? [g.scheduleRule] : []);
+    for (const rule of rules) {
+      if (rule.days && rule.days.includes(day)) {
+        const startMin = rule.startHour * 60 + rule.startMin;
+        const endMin = rule.endHour * 60 + rule.endMin;
+        if (currentMinutes >= startMin && currentMinutes <= endMin) {
+          return { group: g, matchType: 'exact', cdmxTime: cdmxDate };
+        }
       }
+    }
+  }
+
+  let todayClasses = [];
+  for (const g of pool) {
+    const rules = g.scheduleRules || (g.scheduleRule ? [g.scheduleRule] : []);
+    for (const rule of rules) {
+      if (rule.days && rule.days.includes(day)) {
+        todayClasses.push({ group: g, rule });
+      }
+    }
+  }
+
+  if (todayClasses.length > 0) {
+    const upcoming = todayClasses.find(c => (c.rule.startHour * 60 + c.rule.startMin) >= currentMinutes);
+    return { group: upcoming ? upcoming.group : todayClasses[0].group, matchType: 'today', cdmxTime: cdmxDate };
+  }
+
+  return { group: pool[0] || mockGroups[0], matchType: 'nearby', cdmxTime: cdmxDate };
+}
     }
   }
 

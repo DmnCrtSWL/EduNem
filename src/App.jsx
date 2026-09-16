@@ -125,7 +125,7 @@ function AppContent() {
 
   const handleSimulateClassClock = (groupId) => {
     const targetGroup = currentTeacherGroups.find(g => g.id === groupId) || currentTeacherGroups[0];
-    const rule = targetGroup.scheduleRule;
+    const rule = (targetGroup.scheduleRules && targetGroup.scheduleRules.length > 0) ? targetGroup.scheduleRules[0] : targetGroup.scheduleRule;
     const now = new Date();
     const validDay = (rule.days && rule.days.length > 0) ? rule.days[0] : 1;
     const currentDay = now.getDay();
