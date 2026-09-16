@@ -35,7 +35,8 @@ class ErrorBoundary extends Component {
       return (
         <div style={{ padding: 20, fontFamily: 'system-ui', textAlign: 'center', marginTop: 50 }}>
           <h2 style={{ color: '#dc2626' }}>¡Ups! La aplicación encontró un error.</h2>
-          <p style={{ color: '#64748b', marginBottom: 20 }}>Es posible que tengas una versión antigua guardada en tu teléfono.</p>
+          <p style={{ color: '#64748b', marginBottom: 8 }}>Es posible que tengas una versión antigua guardada en tu teléfono.</p>
+          <p style={{ color: '#94a3b8', fontSize: 12, marginBottom: 20, fontFamily: 'monospace', background: '#f1f5f9', padding: 8, borderRadius: 6 }}>{this.state.error?.message}</p>
           <button 
             onClick={this.handleReset}
             style={{ padding: '12px 24px', backgroundColor: '#2563eb', color: 'white', border: 'none', borderRadius: 8, fontSize: 16, fontWeight: 'bold' }}
