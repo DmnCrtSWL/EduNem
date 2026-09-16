@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 
 export default defineConfig({
-  base: '/edunem/',
+  base: process.env.VITE_BASE || '/edunem/',
   resolve: {
     alias: {
       'react-native/Libraries/Utilities/codegenNativeComponent': path.resolve(__dirname, 'src/lib/codegenNativeComponentMock.js'),
@@ -36,7 +36,20 @@ export default defineConfig({
             purpose: 'any maskable'
           }
         ]
-      }
+      },
+      workbox: {
+        // Las rutas de API NUNCA deben ser cacheadas por el SW.
+        // Sin esto el SW devuelve 200 falso en modo offline y db.js
+        // nunca detecta que no hay red -> el item queda SYNCED inmediatamente.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) =>
+              url.pathname.includes('/api/') || url.pathname.endsWith('/health'),
+            handler: 'NetworkOnly',
+          },
+        ],
+        navigateFallbackDenylist: [/\/api\//],
+      },
     })
   ],
 })

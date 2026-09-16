@@ -12,8 +12,28 @@ import ClassSelector from './ClassSelector';
 import { theme } from '../../theme/tokens';
 import { useTheme } from '../../context/ThemeContext';
 
-export default function StudentGrid({ groups, selectedGroupId, group, isClassInSession = true, onSimulateClassTime, onStudentClick, onToggleAbsence, onRequestToggleAbsence }) {
+const STORAGE_KEY = 'edunem_offline_queue';
+function usePendingCount() {
+  const [count, setCount] = React.useState(0);
+  React.useEffect(() => {
+    function read() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const q = raw ? JSON.parse(raw) : [];
+        setCount(q.filter(i => i.syncStatus === 'PENDING').length);
+      } catch { setCount(0); }
+    }
+    read();
+    const iv = setInterval(read, 2000);
+    return () => clearInterval(iv);
+  }, []);
+  return count;
+}
+
+export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, group, isClassInSession = true, onSimulateClassTime, onStudentClick, onToggleAbsence, onRequestToggleAbsence }) {
   const { theme } = useTheme();
+  const pendingCount = usePendingCount();
+  const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
   const [searchTerm, setSearchTerm] = useState('');
   const [showBanner, setShowBanner] = useState(true);
 
@@ -49,7 +69,7 @@ export default function StudentGrid({ groups, selectedGroupId, group, isClassInS
       <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={true}>
         {/* Class Header Title & Schedule */}
         {groups && selectedGroupId && (
-          <ClassSelector groups={groups} selectedGroupId={selectedGroupId} />
+          <ClassSelector groups={groups} selectedGroupId={selectedGroupId} onSelectGroup={onSelectGroup} />
         )}
 
         {/* Attendance Summary Bar */}
@@ -57,7 +77,12 @@ export default function StudentGrid({ groups, selectedGroupId, group, isClassInS
           <Text style={[styles.summaryText, { color: theme.colors.textMuted }]}>
             Total lista: <Text style={[styles.boldText, { color: theme.colors.textMain }]}>{group.totalStudents} alumnos</Text>
           </Text>
-          <Text style={[styles.presentText, { color: theme.colors.ok }]}>✓ {presentCount} presentes</Text>
+          <View style={styles.summaryRight}>
+            <Text style={[styles.presentText, { color: theme.colors.ok }]}>✓ {presentCount} presentes</Text>
+            {!isOnline && pendingCount > 0 && (
+              <Text style={styles.offlineHint}>☁ Guardado local</Text>
+            )}
+          </View>
         </View>
 
         {/* Warning Banner When Class is Not In Session */}
@@ -255,6 +280,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#059669',
+  },
+  summaryRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  offlineHint: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#d97706',
   },
   readOnlyBanner: {
     marginHorizontal: 16,

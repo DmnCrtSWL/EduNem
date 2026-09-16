@@ -31,6 +31,7 @@ import PeriodGrading from './components/teacher/PeriodGrading';
 import Login from './components/layout/Login';
 import { theme } from './theme/tokens';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { OfflineProvider } from './context/OfflineContext';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -99,6 +100,15 @@ function AppContent() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const teacherGroups = (currentUser && currentUser.role === 'teacher' && currentUser.name)
+    ? groups.filter(g => !g.teacherName || g.teacherName === currentUser.name)
+    : groups;
+  const currentTeacherGroups = teacherGroups.length > 0 ? teacherGroups : groups;
+
+  const currentGroup = currentTeacherGroups.find(g => g.id === selectedGroupId) || currentTeacherGroups[0] || groups[0];
+  const activeResult = detectActiveGroupByTime(simulatedTime || new Date(), currentUser?.name, currentTeacherGroups);
+  const isClassInSession = simulatedGroupSession ? currentGroup.id === simulatedGroupSession : currentGroup.id === activeResult.group.id;
+
   const handleSimulateTime = (dateObj, forcedGroupId) => {
     setSimulatedTime(dateObj);
     if (forcedGroupId) {
@@ -107,18 +117,14 @@ function AppContent() {
       showToast(`Reloj CDMX simulado: Auto-seleccionando tu clase asignada (${forcedGroupId.toUpperCase()})`);
     } else {
       setSimulatedGroupSession(null);
-      const res = detectActiveGroupByTime(new Date());
+      const res = detectActiveGroupByTime(new Date(), currentUser?.name, currentTeacherGroups);
       setSelectedGroupId(res.group.id);
       showToast(`🟢 Volviendo a reloj oficial CDMX en tiempo real`);
     }
   };
 
-  const currentGroup = groups.find(g => g.id === selectedGroupId) || groups[0];
-  const activeResult = detectActiveGroupByTime(simulatedTime || new Date());
-  const isClassInSession = simulatedGroupSession ? currentGroup.id === simulatedGroupSession : currentGroup.id === activeResult.group.id;
-
   const handleSimulateClassClock = (groupId) => {
-    const targetGroup = groups.find(g => g.id === groupId) || groups[0];
+    const targetGroup = currentTeacherGroups.find(g => g.id === groupId) || currentTeacherGroups[0];
     const rule = targetGroup.scheduleRule;
     const now = new Date();
     const validDay = (rule.days && rule.days.length > 0) ? rule.days[0] : 1;
@@ -215,6 +221,13 @@ function AppContent() {
     setCurrentUser(user);
     setActiveRole(user.role);
     setIsAuthenticated(true);
+
+    const userTeacherGroups = (user.role === 'teacher' && user.name)
+      ? groups.filter(g => !g.teacherName || g.teacherName === user.name)
+      : groups;
+    const pool = userTeacherGroups.length > 0 ? userTeacherGroups : groups;
+    const detected = detectActiveGroupByTime(new Date(), user.name, pool);
+    setSelectedGroupId(detected.group.id);
     showToast(`¡Bienvenido, ${user.name}!`);
   };
 
@@ -222,6 +235,8 @@ function AppContent() {
     setIsAuthenticated(false);
     setCurrentUser(null);
     setActiveRole('teacher');
+    const detected = detectActiveGroupByTime(new Date(), null, groups);
+    setSelectedGroupId(detected.group.id);
   };
 
   if (!isAuthenticated) {
@@ -236,9 +251,8 @@ function AppContent() {
       </View>
     );
   }
-
   const mainContent = (
-    <View style={[styles.appContainer, { backgroundColor: activeThemeObj.colors.bgMobile }]}>
+    <View style={[styles.appContainer, { backgroundColor: isLargeScreen ? activeThemeObj.colors.bgApp : activeThemeObj.colors.bgMobile }]}>
       {/* Toast Notification */}
       {toast && (
         <View style={styles.toastContainer}>
@@ -266,8 +280,9 @@ function AppContent() {
             <View style={styles.screenWrapper}>
               {activeTab === 'pulse' && (
                 <StudentGrid
-                  groups={groups}
-                  selectedGroupId={selectedGroupId}
+                  groups={currentTeacherGroups}
+                  selectedGroupId={currentGroup.id}
+                  onSelectGroup={setSelectedGroupId}
                   group={currentGroup}
                   isClassInSession={isClassInSession}
                   onSimulateClassTime={() => handleSimulateClassClock(currentGroup.id)}
@@ -280,6 +295,7 @@ function AppContent() {
               {activeTab === 'schedule' && (
                 <TeacherSchedule
                   groups={groups}
+                  currentUser={currentUser}
                   simulatedTime={simulatedTime}
                   onSimulateTime={handleSimulateTime}
                   onSelectGroup={(id) => {
@@ -494,7 +510,9 @@ function AppContent() {
 const styles = StyleSheet.create({
   appContainer: {
     flex: 1,
+    height: '100%',
     backgroundColor: '#f1f5f9',
+    overflow: 'hidden',
   },
   loadingContainer: {
     flex: 1,
@@ -530,10 +548,13 @@ const styles = StyleSheet.create({
   },
   mobileArea: {
     flex: 1,
-    justifyContent: 'space-between',
+    minHeight: 0,
+    position: 'relative',
+    overflow: 'hidden',
   },
   screenWrapper: {
     flex: 1,
+    minHeight: 0,
   },
   adminArea: {
     flex: 1,
@@ -565,7 +586,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 2,
+    paddingVertical: 4,
     paddingHorizontal: 0,
   },
   navText: {
@@ -680,8 +701,11 @@ const styles = StyleSheet.create({
 export default function App() {
   return (
     <ThemeProvider>
-      <AppContent />
+      <OfflineProvider>
+        <AppContent />
+      </OfflineProvider>
     </ThemeProvider>
   );
 }
+
 
