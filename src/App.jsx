@@ -126,9 +126,20 @@ function AppContent() {
     }
   }
 
+  const handleToggleAbsence = (studentId) => {
+    setGroups(prev => {
+      const next = prev.map(g => ({
+        ...g,
+        students: g.students.map(s => {
+          if (s.id !== studentId) return s;
+          return { ...s, attendance: s.attendance === 'absent' ? 'present' : 'absent' };
+        })
+      }));
+      saveGroups(next);
+      return next;
+    });
+  };
 
-
-  
   const handleUpdateStudent = (studentId, updates) => {
     setGroups(prev => {
       const next = prev.map(g => {
