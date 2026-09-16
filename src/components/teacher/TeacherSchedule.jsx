@@ -351,60 +351,6 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
         </View>
       )}
 
-      {/* DEMO TOOLS SIMULATOR SECTION (AVAILABLE IN ALL VIEWS) */}
-      <View style={styles.demoSectionWrapper}>
-        <TouchableOpacity
-          style={[styles.simulateDemoBtn, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}
-          onPress={() => setShowDemoTools(!showDemoTools)}
-          activeOpacity={0.8}
-        >
-          <Icon name="clock" size={14} color={theme.colors.textMuted} />
-          <Text style={[styles.simulateDemoBtnText, { color: theme.colors.textMain }]}>
-            {showDemoTools ? 'Ocultar Herramientas Demo' : 'Mostrar / Simular Herramientas Demo'}
-          </Text>
-        </TouchableOpacity>
-
-        {showDemoTools && (
-          <View style={[styles.demoSimulatorBox, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}>
-            <Text style={[styles.demoSimulatorTitle, { color: theme.colors.textMuted }]}>⚡ SIMULADOR PARA DEMOSTRACIÓN:</Text>
-
-            <TouchableOpacity
-              style={[styles.demoSimBtn, { backgroundColor: theme.colors.bgMobile, borderColor: theme.colors.borderLight }]}
-              onPress={() => handleSimulateSlot(7, 15, '3a')}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.demoSimBtnText, { color: theme.colors.textMain }]}>Simular Lunes 07:00 AM</Text>
-              <Text style={[styles.demoSimBtnTarget, { color: theme.colors.primary }]}>➜ 3°A Español</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.demoSimBtn, { backgroundColor: theme.colors.bgMobile, borderColor: theme.colors.borderLight }]}
-              onPress={() => handleSimulateSlot(9, 0, '2b')}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.demoSimBtnText, { color: theme.colors.textMain }]}>Simular Lunes 09:00 AM</Text>
-              <Text style={[styles.demoSimBtnTarget, { color: theme.colors.ok }]}>➜ 2°B Matemáticas</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.demoSimBtn, { backgroundColor: theme.colors.bgMobile, borderColor: theme.colors.borderLight }]}
-              onPress={() => handleSimulateSlot(16, 15, '1c')}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.demoSimBtnText, { color: theme.colors.textMain }]}>Simular Lunes 04:00 PM</Text>
-              <Text style={[styles.demoSimBtnTarget, { color: theme.colors.warn }]}>➜ 1°C Formación</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.liveClockBtn}
-              onPress={handleResetLiveClock}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.liveClockBtnText}>🟢 Volver a Reloj Oficial en Vivo</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
     </ScrollView>
   );
 }
