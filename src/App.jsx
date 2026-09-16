@@ -126,19 +126,7 @@ function AppContent() {
     }
   }
 
-  const handleSimulateTime = (dateObj, forcedGroupId) => {
-    setSimulatedTime(dateObj);
-    if (forcedGroupId) {
-      setSelectedGroupId(forcedGroupId);
-      setSimulatedGroupSession(forcedGroupId);
-      showToast(`Reloj CDMX simulado: Auto-seleccionando tu clase asignada (${forcedGroupId.toUpperCase()})`);
-    } else {
-      setSimulatedGroupSession(null);
-      const res = detectActiveGroupByTime(new Date(), currentUser?.name, currentTeacherGroups);
-      setSelectedGroupId(res.group.id);
-      showToast(`🟢 Volviendo a reloj oficial CDMX en tiempo real`);
-    }
-  };
+
 
   
   const handleUpdateStudent = (studentId, updates) => {
