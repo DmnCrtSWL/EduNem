@@ -68,9 +68,6 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
     <View style={[styles.container, { backgroundColor: theme.colors.bgMobile }]}>
       <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={true}>
         {/* Class Header Title & Schedule */}
-        {groups && selectedGroupId && (
-          <ClassSelector groups={groups} selectedGroupId={selectedGroupId} onSelectGroup={onSelectGroup} />
-        )}
 
         {/* Attendance Summary Bar */}
         <View style={styles.summaryBar}>
