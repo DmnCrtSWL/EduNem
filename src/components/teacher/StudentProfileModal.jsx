@@ -31,18 +31,7 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
   }, []);
 
   const handleClose = () => {
-    Animated.parallel([
-      Animated.timing(backdropAnim, {
-        toValue: 0,
-        duration: 180,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideAnim, {
-        toValue: SCREEN_HEIGHT || 900,
-        duration: 200,
-        useNativeDriver: true,
-      })
-    ]).start(() => onClose());
+    onClose();
   };
 
   const handleTabChange = (newTab) => {
