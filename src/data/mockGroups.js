@@ -139,21 +139,7 @@ function generateStudents(count, groupId, startId = 1) {
     let initialAttendance = s.attendance;
     let initialTeacherNote = s.teacherNote;
 
-    // Asignar excepciones de demostración en alumnos clave del grupo 2B
-    if (groupId === '2b' && idx === 3) { // 4to alumno en lista alfabética
-      initialMood = 'sad';
-      initialPerformance = 'doubts';
-      initialStatus = 'exception';
-      initialTeacherNote = 'Se nota distraído hoy. Comentó que no pudo dormir bien por un asunto familiar.';
-    } else if (groupId === '2b' && idx === 5) { // 6to alumno en lista alfabética
-      initialMood = 'energetic';
-      initialPerformance = 'excellent';
-      initialStatus = 'ok';
-      initialTeacherNote = 'Excelente resolución del problema de fracciones en el pizarrón. Ayudó a sus compañeros de banca.';
-    } else if (groupId === '2b' && idx === 8) { // 9no alumno en lista alfabética
-      initialAttendance = 'absent';
-      initialStatus = 'exception';
-    }
+
 
     return {
       ...s,
