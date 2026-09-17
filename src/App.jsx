@@ -351,7 +351,7 @@ function AppContent() {
                 style={styles.navItem}
                 onPress={() => showToast('Bloqueado temporalmente', 'warning')}
               >
-                <Icon name="lock" size={18} color={activeThemeObj.colors.textMuted} />
+                <Icon name="book" size={18} color={activeThemeObj.colors.textMuted} />
                 <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
                   Planeaciones
                 </Text>
@@ -361,7 +361,7 @@ function AppContent() {
                 style={styles.navItem}
                 onPress={() => showToast('Bloqueado temporalmente', 'warning')}
               >
-                <Icon name="lock" size={18} color={activeThemeObj.colors.textMuted} />
+                <Icon name="bot" size={18} color={activeThemeObj.colors.textMuted} />
                 <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
                   Plan IA
                 </Text>
@@ -371,7 +371,7 @@ function AppContent() {
                 style={styles.navItem}
                 onPress={() => showToast('Bloqueado temporalmente', 'warning')}
               >
-                <Icon name="lock" size={18} color={activeThemeObj.colors.textMuted} />
+                <Icon name="check" size={18} color={activeThemeObj.colors.textMuted} />
                 <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
                   Evaluación
                 </Text>
