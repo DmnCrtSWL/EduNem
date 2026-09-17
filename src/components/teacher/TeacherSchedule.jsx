@@ -68,6 +68,7 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
           
           blocks.push({
             id: `${g.id}-${day}-${sH}${sM}`,
+            groupId: g.id,
             day,
             startH: rule.startHour,
             startM: rule.startMin,
@@ -75,7 +76,7 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
             endM: rule.endMin,
             timeStr: `${sH}:${sM} - ${eH}:${eM}`,
             title: g.name,
-            classroom: g.classroom || 'Aula',
+            room: g.classroom || 'Aula',
             color,
             bg,
             border
@@ -96,10 +97,11 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
   const dateHeaderStr = `${dayNames[cdmxDate.getDay()]} ${cdmxDate.getDate()} DE ${monthNames[cdmxDate.getMonth()]}`;
   const todayBlocks = activeBlocks.filter(b => b.day === todayDayId);
 
-  const handleSelectBlock = (groupId) => {
-    onSelectGroup(groupId);
+  const handleSelectBlock = (block) => {
+    onSelectGroup(block.groupId || block.id);
     onNavigateToList();
   };
+
 
   
   
@@ -246,24 +248,17 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
               return (
                 <TouchableOpacity
                   key={`${block.id}-${i}`}
-                  onPress={() => handleSelectBlock(block.id)}
+                  onPress={() => handleSelectBlock(block)}
                   style={[styles.blockCard, { backgroundColor: cardBg, borderColor: cardBorder, borderLeftColor: block.color }]}
                 >
-                  <View>
-                    <View style={styles.blockTimeRow}>
-                      <Icon name="clock" size={11} color={subTextColor} />
-                      <Text style={[styles.blockTimeText, { color: subTextColor }]}>{block.timeStr}</Text>
-                    </View>
-                    <Text style={[styles.blockTitle, { color: titleColor }]}>{block.title}</Text>
-                    <View style={styles.blockRoomRow}>
-                      <Icon name="map-pin" size={12} color={subTextColor} />
-                      <Text style={[styles.blockRoomText, { color: subTextColor }]}>{block.room}</Text>
-                    </View>
+                  <View style={styles.blockTimeRow}>
+                    <Icon name="clock" size={11} color={subTextColor} />
+                    <Text style={[styles.blockTimeText, { color: subTextColor }]}>{block.timeStr}</Text>
                   </View>
-
-                  <View style={[styles.takeListBtn, { backgroundColor: block.color }]}>
-                    <Text style={styles.takeListBtnText}>Tomar Lista</Text>
-                    <Icon name="check" size={14} color="#ffffff" />
+                  <Text style={[styles.blockTitle, { color: titleColor }]}>{block.title}</Text>
+                  <View style={styles.blockRoomRow}>
+                    <Icon name="map-pin" size={12} color={subTextColor} />
+                    <Text style={[styles.blockRoomText, { color: subTextColor }]}>{block.room}</Text>
                   </View>
                 </TouchableOpacity>
               );
@@ -307,11 +302,11 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
                   <TouchableOpacity
                     key={idx}
                     style={[styles.smallCard, { borderLeftColor: block.color, backgroundColor: theme.isDark ? 'rgba(30, 41, 59, 0.9)' : block.bg, borderColor: theme.isDark ? 'rgba(255,255,255,0.1)' : block.border }]}
-                    onPress={() => handleSelectBlock(block.id)}
+                    onPress={() => handleSelectBlock(block)}
                   >
                     <Text style={[styles.smallCardTime, { color: block.color }]}>{block.timeStr.split(' - ')[0]}</Text>
                     <Text style={[styles.smallCardTitle, { color: theme.colors.textMain }]}>{block.title.split(' - ')[0]}</Text>
-                    <Text style={[styles.smallCardRoom, { color: theme.colors.textMuted }]}>{block.room.split(' - ')[0]}</Text>
+                    <Text style={[styles.smallCardRoom, { color: theme.colors.textMuted }]}>{(block.room || '').split(' - ')[0]}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -339,7 +334,7 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
                   <TouchableOpacity
                     key={idx}
                     style={[styles.smallCard, { borderLeftColor: block.color, backgroundColor: theme.isDark ? 'rgba(30, 41, 59, 0.9)' : block.bg, borderColor: theme.isDark ? 'rgba(255,255,255,0.1)' : block.border, paddingHorizontal: 3, paddingVertical: 6 }]}
-                    onPress={() => handleSelectBlock(block.id)}
+                    onPress={() => handleSelectBlock(block)}
                   >
                     <Text style={[styles.smallCardTime, { color: block.color, fontSize: 9 }]}>{block.timeStr.split(' - ')[0]}</Text>
                     <Text style={[styles.smallCardTitle, { color: theme.colors.textMain, fontSize: 10 }]} numberOfLines={1}>{block.title.split(' - ')[0]}</Text>
