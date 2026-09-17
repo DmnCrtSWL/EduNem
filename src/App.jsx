@@ -349,30 +349,30 @@ function AppContent() {
 
               <TouchableOpacity
                 style={styles.navItem}
-                onPress={() => setActiveTab('planeaciones')}
+                onPress={() => showToast('Bloqueado temporalmente', 'warning')}
               >
-                <Icon name="planeaciones" size={18} color={activeTab === 'planeaciones' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted} />
-                <Text numberOfLines={1} style={[styles.navText, { color: activeTab === 'planeaciones' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted }, activeTab === 'planeaciones' && styles.navTextActive]}>
+                <Icon name="lock" size={18} color={activeThemeObj.colors.textMuted} />
+                <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
                   Planeaciones
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.navItem}
-                onPress={() => setActiveTab('ai-plan')}
+                onPress={() => showToast('Bloqueado temporalmente', 'warning')}
               >
-                <Icon name="sparkles" size={18} color={activeTab === 'ai-plan' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted} />
-                <Text numberOfLines={1} style={[styles.navText, { color: activeTab === 'ai-plan' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted }, activeTab === 'ai-plan' && styles.navTextActive]}>
+                <Icon name="lock" size={18} color={activeThemeObj.colors.textMuted} />
+                <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
                   Plan IA
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.navItem}
-                onPress={() => setActiveTab('reports')}
+                onPress={() => showToast('Bloqueado temporalmente', 'warning')}
               >
-                <Icon name="check" size={18} color={activeTab === 'reports' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted} />
-                <Text numberOfLines={1} style={[styles.navText, { color: activeTab === 'reports' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted }, activeTab === 'reports' && styles.navTextActive]}>
+                <Icon name="lock" size={18} color={activeThemeObj.colors.textMuted} />
+                <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
                   Evaluación
                 </Text>
               </TouchableOpacity>
