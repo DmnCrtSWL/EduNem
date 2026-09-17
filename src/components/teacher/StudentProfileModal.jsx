@@ -182,6 +182,7 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                   <Text style={styles.sectionLabel}>1. Asistencia del día:</Text>
                   <View style={styles.rowGap}>
                     <TouchableOpacity
+                      disabled={!isClassInSession}
                       onPress={() => setAttendance('present')}
                       style={[
                         styles.toggleBtn,
@@ -190,13 +191,15 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                           borderWidth: 2,
                           borderColor: theme.colors.ok,
                           backgroundColor: theme.isDark ? 'rgba(5, 150, 105, 0.25)' : theme.colors.bgOk
-                        }
+                        },
+                        !isClassInSession && { opacity: 0.5 }
                       ]}
                     >
                       <Icon name="check" size={16} color={attendance === 'present' ? theme.colors.ok : theme.colors.textMuted} />
                       <Text style={[styles.toggleBtnText, { color: attendance === 'present' ? theme.colors.ok : theme.colors.textMuted }]}>Presente (Default)</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
+                      disabled={!isClassInSession}
                       onPress={() => setAttendance('absent')}
                       style={[
                         styles.toggleBtn,
@@ -205,7 +208,8 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                           borderWidth: 2,
                           borderColor: theme.colors.danger,
                           backgroundColor: theme.isDark ? 'rgba(220, 38, 38, 0.25)' : theme.colors.bgDanger
-                        }
+                        },
+                        !isClassInSession && { opacity: 0.5 }
                       ]}
                     >
                       <Icon name="user-x" size={16} color={attendance === 'absent' ? theme.colors.danger : theme.colors.textMuted} />
@@ -226,6 +230,7 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                     </Text>
                   </View>
                   <TextInput
+                    editable={isClassInSession}
                     multiline
                     numberOfLines={3}
                     placeholder="Ej: No entregó tarea / Excelente participación / Comentó indisposición médica leve..."
@@ -235,7 +240,8 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                     style={[
                       styles.textArea,
                       { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight, color: theme.colors.textMain },
-                      isOverLimit && { borderColor: theme.colors.danger, borderWidth: 2 }
+                      isOverLimit && { borderColor: theme.colors.danger, borderWidth: 2 },
+                      !isClassInSession && { opacity: 0.5 }
                     ]}
                   />
                   {isOverLimit && (
@@ -251,8 +257,9 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                 </Text>
                 <View style={{ gap: 8, marginBottom: 20 }}>
                   <TouchableOpacity
+                    disabled={!isClassInSession}
                     onPress={() => handleSelectQuickPreset('energetic', 'excellent')}
-                    style={[styles.presetCard, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}
+                    style={[styles.presetCard, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }, !isClassInSession && { opacity: 0.5 }]}
                   >
                     <View style={[styles.presetIconBox, { backgroundColor: theme.isDark ? '#451a03' : '#fef3c7' }]}>
                       <Icon name="star" size={20} color="#d97706" />
@@ -264,8 +271,9 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                   </TouchableOpacity>
 
                   <TouchableOpacity
+                    disabled={!isClassInSession}
                     onPress={() => handleSelectQuickPreset('sad', 'doubts')}
-                    style={[styles.presetCard, { backgroundColor: theme.colors.bgWarn, borderColor: theme.colors.borderWarn }]}
+                    style={[styles.presetCard, { backgroundColor: theme.colors.bgWarn, borderColor: theme.colors.borderWarn }, !isClassInSession && { opacity: 0.5 }]}
                   >
                     <View style={[styles.presetIconBox, { backgroundColor: theme.isDark ? '#422006' : '#fef9c3' }]}>
                       <Icon name="help-circle" size={20} color="#ca8a04" />
@@ -277,8 +285,9 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                   </TouchableOpacity>
 
                   <TouchableOpacity
+                    disabled={!isClassInSession}
                     onPress={() => handleSelectQuickPreset('normal', 'difficulty')}
-                    style={[styles.presetCard, { backgroundColor: theme.colors.bgDanger, borderColor: theme.colors.borderDanger }]}
+                    style={[styles.presetCard, { backgroundColor: theme.colors.bgDanger, borderColor: theme.colors.borderDanger }, !isClassInSession && { opacity: 0.5 }]}
                   >
                     <View style={[styles.presetIconBox, { backgroundColor: theme.isDark ? '#450a0a' : '#fee2e2' }]}>
                       <Icon name="alert-triangle" size={20} color="#dc2626" />
@@ -296,16 +305,18 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                 </Text>
                 <View style={styles.rowGap}>
                   <TouchableOpacity
+                    disabled={!isClassInSession}
                     onPress={() => setConfirmSOS({ id: 'discipline', label: 'Indisciplina / Salió sin permiso', icon: 'shield-alert', color: theme.colors.danger, bg: theme.colors.bgDanger })}
-                    style={[styles.sosBtn, { backgroundColor: theme.colors.bgDanger, borderColor: theme.colors.borderDanger }]}
+                    style={[styles.sosBtn, { backgroundColor: theme.colors.bgDanger, borderColor: theme.colors.borderDanger }, !isClassInSession && { opacity: 0.5 }]}
                   >
                     <Icon name="shield-alert" size={16} color={theme.colors.danger} />
                     <Text style={[styles.sosBtnText, { color: theme.colors.danger }]}>Aviso Indisciplina</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
+                    disabled={!isClassInSession}
                     onPress={() => setConfirmSOS({ id: 'health', label: 'Enfermería / Salud', icon: 'heart-pulse', color: theme.colors.info, bg: theme.colors.bgInfo })}
-                    style={[styles.sosBtn, { backgroundColor: theme.colors.bgInfo, borderColor: theme.colors.borderInfo }]}
+                    style={[styles.sosBtn, { backgroundColor: theme.colors.bgInfo, borderColor: theme.colors.borderInfo }, !isClassInSession && { opacity: 0.5 }]}
                   >
                     <Icon name="heart-pulse" size={16} color={theme.colors.info} />
                     <Text style={[styles.sosBtnText, { color: theme.colors.info }]}>Aviso Enfermería</Text>
@@ -315,8 +326,8 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
                 {/* Save button */}
                 <TouchableOpacity
                   onPress={handleSaveRegistro}
-                  disabled={isOverLimit}
-                  style={[styles.saveBtnPrimary, isOverLimit && { opacity: 0.5 }]}
+                  disabled={isOverLimit || !isClassInSession}
+                  style={[styles.saveBtnPrimary, (isOverLimit || !isClassInSession) && { opacity: 0.5 }]}
                 >
                   <Icon name="check" size={18} color="#ffffff" style={{ marginRight: 6 }} />
                   <Text style={styles.saveBtnText}>Guardar Asistencia y Nota del Docente</Text>
