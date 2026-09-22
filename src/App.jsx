@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -92,7 +92,29 @@ function AppContent() {
     loadData();
   }, []);
 
-  
+  const lastDetectedGroupRef = useRef(null);
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (!currentUser) return;
+      const userTeacherGroups = (currentUser.role === 'teacher' && currentUser.name)
+        ? groups.filter(g => !g.teacherName || g.teacherName === currentUser.name)
+        : groups;
+      const pool = userTeacherGroups.length > 0 ? userTeacherGroups : groups;
+      
+      const detected = detectActiveGroupByTime(new Date(), currentUser.name, pool);
+      const newActiveId = detected.group.id;
+      
+      if (!lastDetectedGroupRef.current) {
+        lastDetectedGroupRef.current = newActiveId;
+      } else if (newActiveId !== lastDetectedGroupRef.current) {
+        lastDetectedGroupRef.current = newActiveId;
+        setSelectedGroupId(newActiveId);
+        showToast('Cambio de clase detectado', 'info');
+      }
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [currentUser, groups]);
+
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
