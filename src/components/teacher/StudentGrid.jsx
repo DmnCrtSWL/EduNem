@@ -30,7 +30,7 @@ function usePendingCount() {
   return count;
 }
 
-export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, group, isClassInSession = true, onStudentClick, onToggleAbsence, onRequestToggleAbsence }) {
+export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, group, isClassInSession = true, onStudentClick, onToggleAbsence, onRequestToggleAbsence, onToggleHomework }) {
   const { theme } = useTheme();
   const pendingCount = usePendingCount();
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
@@ -51,6 +51,22 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
       return a.listNumber - b.listNumber;
     });
   }, [group, searchTerm]);
+
+  const [highlightedId, setHighlightedId] = useState(null);
+
+  const handleToggle = (s, index, e) => {
+    if (typeof document !== 'undefined' && document.activeElement) {
+       document.activeElement.blur();
+    }
+    if (s.attendance !== 'absent') {
+       const nextStudent = filteredStudents[index + 1];
+       if (nextStudent) {
+         setHighlightedId(nextStudent.id);
+         setTimeout(() => setHighlightedId(null), 800);
+       }
+    }
+    onRequestToggleAbsence ? onRequestToggleAbsence(s) : onToggleAbsence(s.id);
+  };
 
   if (!group) return null;
 
@@ -131,6 +147,8 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
           const hasSocialNote = Boolean(s.socialNote && !s.socialNote.includes('Ninguna'));
           const isException = s.status === 'exception' && !isAbsent;
 
+          const isHighlighted = highlightedId === s.id;
+          
           // Zebra striping
           const rowBgColor = index % 2 === 0 ? theme.colors.bgRow : theme.colors.bgApp;
 
@@ -140,10 +158,11 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
               style={[
                 styles.rosterRow,
                 {
-                  backgroundColor: isAbsent ? theme.colors.bgDanger : isException ? theme.colors.bgWarn : rowBgColor,
+                  backgroundColor: isHighlighted ? (theme.isDark ? '#3f3f46' : '#fef08a') : isAbsent ? theme.colors.bgDanger : isException ? theme.colors.bgWarn : rowBgColor,
                   borderBottomColor: theme.colors.borderLight
                 },
-                !isClassInSession && styles.rowDisabled
+                !isClassInSession && styles.rowDisabled,
+                isHighlighted && { transform: [{ scale: 1.01 }], shadowColor: '#eab308', shadowOpacity: 0.3, shadowRadius: 5 }
               ]}
               onPress={() => {
                 onStudentClick(s);
@@ -215,29 +234,60 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
                 </View>
               </View>
 
-              {/* Check / Absent Action Button */}
-              <TouchableOpacity
-                disabled={!isClassInSession}
-                onPress={() => {
-                  if (!isClassInSession) return;
-                  onRequestToggleAbsence ? onRequestToggleAbsence(s) : onToggleAbsence(s.id);
-                }}
-                style={[
-                  styles.actionButton,
-                  !isClassInSession
-                    ? { backgroundColor: theme.colors.bgMobile, borderColor: theme.colors.borderLight, borderWidth: 1, opacity: 0.5 }
-                    : isAbsent
-                      ? styles.btnAbsent
-                      : { backgroundColor: theme.colors.bgOk, borderColor: theme.colors.ok, borderWidth: 1.5 }
-                ]}
-                activeOpacity={0.7}
-              >
-                <Icon
-                  name={!isClassInSession ? 'lock' : isAbsent ? 'x' : 'check'}
-                  size={!isClassInSession ? 15 : 18}
-                  color={!isClassInSession ? theme.colors.textMuted : isAbsent ? '#ffffff' : theme.colors.ok}
-                />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                {/* Homework Action Button */}
+                <TouchableOpacity
+                  disabled={!isClassInSession}
+                  onPress={(e) => {
+                    if (!isClassInSession) return;
+                    if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+                    const currentHw = s.homework || 'none';
+                    const nextHw = currentHw === 'none' ? 'delivered' : currentHw === 'delivered' ? 'missing' : 'none';
+                    if (onToggleHomework) onToggleHomework(s.id, nextHw);
+                  }}
+                  style={[
+                    styles.actionButton,
+                    { width: 32, height: 32, borderRadius: 10 }, // Slightly smaller for homework
+                    !isClassInSession
+                      ? { backgroundColor: theme.colors.bgMobile, borderColor: theme.colors.borderLight, borderWidth: 1, opacity: 0.5 }
+                      : (!s.homework || s.homework === 'none')
+                        ? { backgroundColor: theme.colors.bgApp, borderColor: theme.colors.borderLight, borderWidth: 1 }
+                        : s.homework === 'delivered'
+                          ? { backgroundColor: theme.colors.bgOk, borderColor: theme.colors.ok, borderWidth: 1 }
+                          : { backgroundColor: theme.colors.bgDanger, borderColor: theme.colors.danger, borderWidth: 1 }
+                  ]}
+                >
+                  <Icon
+                    name={!isClassInSession ? 'lock' : (!s.homework || s.homework === 'none') ? 'file-text' : s.homework === 'delivered' ? 'check' : 'x'}
+                    size={14}
+                    color={!isClassInSession ? theme.colors.textMuted : (!s.homework || s.homework === 'none') ? theme.colors.textMuted : s.homework === 'delivered' ? theme.colors.ok : theme.colors.danger}
+                  />
+                </TouchableOpacity>
+
+                {/* Check / Absent Action Button */}
+                <TouchableOpacity
+                  disabled={!isClassInSession}
+                  onPress={(e) => {
+                    if (!isClassInSession) return;
+                    handleToggle(s, index, e);
+                  }}
+                  style={[
+                    styles.actionButton,
+                    !isClassInSession
+                      ? { backgroundColor: theme.colors.bgMobile, borderColor: theme.colors.borderLight, borderWidth: 1, opacity: 0.5 }
+                      : isAbsent
+                        ? styles.btnAbsent
+                        : { backgroundColor: theme.colors.bgOk, borderColor: theme.colors.ok, borderWidth: 1.5 }
+                  ]}
+                  activeOpacity={0.7}
+                >
+                  <Icon
+                    name={!isClassInSession ? 'lock' : isAbsent ? 'x' : 'check'}
+                    size={!isClassInSession ? 15 : 18}
+                    color={!isClassInSession ? theme.colors.textMuted : isAbsent ? '#ffffff' : theme.colors.ok}
+                  />
+                </TouchableOpacity>
+              </View>
             </TouchableOpacity>
           );
         })}

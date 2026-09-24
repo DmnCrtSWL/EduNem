@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -80,6 +80,7 @@ function AppContent() {
     aiAlerts: false
   });
   const [toast, setToast] = useState(null);
+  const [showBuildInfo, setShowBuildInfo] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -125,12 +126,28 @@ function AppContent() {
     : groups;
   const currentTeacherGroups = teacherGroups.length > 0 ? teacherGroups : groups;
 
-  const currentGroup = currentTeacherGroups.find(g => g.id === selectedGroupId) || currentTeacherGroups[0] || groups[0];
-  
-  const activeResult = detectActiveGroupByTime(new Date(), currentUser?.name, currentTeacherGroups);
-
   const cdmxString = new Date().toLocaleString('en-US', { timeZone: 'America/Mexico_City' });
   const cdmxDate = new Date(cdmxString);
+  const todayStr = cdmxString.split(',')[0];
+
+  const currentGroup = useMemo(() => {
+    const cg = currentTeacherGroups.find(g => g.id === selectedGroupId) || currentTeacherGroups[0] || groups[0];
+    if (!cg) return null;
+    return {
+      ...cg,
+      students: cg.students.map(s => {
+        const history = s.history || [];
+        const todayRecord = history.find(h => h.date === todayStr);
+        if (todayRecord) {
+          return { ...s, ...todayRecord };
+        } else {
+          return { ...s, attendance: 'present', mood: 'normal', performance: 'normal', reaction: null, teacherNote: '', homework: 'none' };
+        }
+      })
+    };
+  }, [currentTeacherGroups, selectedGroupId, groups, todayStr]);
+  
+  const activeResult = detectActiveGroupByTime(cdmxDate, currentUser?.name, currentTeacherGroups);
   const day = cdmxDate.getDay();
   const currentMinutes = cdmxDate.getHours() * 60 + cdmxDate.getMinutes();
 
@@ -149,17 +166,10 @@ function AppContent() {
   }
 
   const handleToggleAbsence = (studentId) => {
-    setGroups(prev => {
-      const next = prev.map(g => ({
-        ...g,
-        students: g.students.map(s => {
-          if (s.id !== studentId) return s;
-          return { ...s, attendance: s.attendance === 'absent' ? 'present' : 'absent' };
-        })
-      }));
-      saveGroups(next);
-      return next;
-    });
+    const student = currentGroup.students.find(s => s.id === studentId);
+    if (!student) return;
+    const nextAttendance = student.attendance === 'absent' ? 'present' : 'absent';
+    handleUpdateStudent(studentId, { attendance: nextAttendance });
   };
 
   const handleUpdateStudent = (studentId, updates) => {
@@ -169,7 +179,34 @@ function AppContent() {
           ...g,
           students: g.students.map(s => {
             if (s.id !== studentId) return s;
-            return { ...s, ...updates };
+            
+            const history = s.history || [];
+            const todayIdx = history.findIndex(h => h.date === todayStr);
+            
+            const currentRecord = todayIdx >= 0 ? history[todayIdx] : { 
+              date: todayStr, 
+              attendance: s.attendance || 'present', 
+              mood: s.mood || 'normal', 
+              performance: s.performance || 'normal',
+              reaction: s.reaction || null,
+              teacherNote: s.teacherNote || '',
+              homework: s.homework || 'none'
+            };
+            
+            const updatedRecord = { ...currentRecord, ...updates };
+            
+            const nextHistory = [...history];
+            if (todayIdx >= 0) {
+              nextHistory[todayIdx] = updatedRecord;
+            } else {
+              nextHistory.push(updatedRecord);
+            }
+
+            return { 
+              ...s, 
+              ...updates, 
+              history: nextHistory 
+            };
           })
         };
       });

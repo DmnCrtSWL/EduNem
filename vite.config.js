@@ -11,6 +11,10 @@ export default defineConfig({
       'react-native': path.resolve(__dirname, 'src/lib/reactNativeWebWrapper.js')
     }
   },
+  define: {
+    __BUILD_DATE__: JSON.stringify(new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })),
+    __BUILD_MSG__: JSON.stringify(process.env.GIT_MSG || 'Actualización menor')
+  },
   plugins: [
     react(),
     VitePWA({
