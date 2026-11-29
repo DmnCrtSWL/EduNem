@@ -1,9 +1,9 @@
 import { enqueueChange, markAsSynced } from './offlineStore';
+import { API_BASE_URL } from './apiBase';
 
 const GROUPS_ID = 'groups';
 const PLANS_ID = 'monthlyPlans';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/edunem' : 'http://localhost:3000');
 /**
  * Verifica si hay conectividad real al servidor (ping rapido).
  * @returns {Promise<boolean>}
@@ -27,7 +27,7 @@ async function hasRealConnection() {
 
 async function fetchFromApi(id) {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/data/${id}`, { cache: 'no-store' });
+    const response = await fetch(`${API_BASE_URL}/api/data/${id}`, { cache: 'no-store', credentials: 'include' });
     if (!response.ok) throw new Error('Network response was not ok');
     const { data } = await response.json();
     return data;
@@ -64,6 +64,7 @@ async function saveToApi(id, data) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',
+      credentials: 'include',
       body: JSON.stringify({ data })
     });
     if (!response.ok) throw new Error('Server error');

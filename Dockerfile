@@ -1,3 +1,4 @@
+# App de docentes (PWA)
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package*.json ./
@@ -5,8 +6,17 @@ RUN npm install
 COPY . .
 RUN npm run build
 
+# Admin (servido en /edunem/admin/)
+FROM node:20-alpine AS admin
+WORKDIR /admin
+COPY admin/package*.json ./
+RUN npm ci
+COPY admin/ .
+RUN VITE_BASE=/edunem/admin/ npm run build
+
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=admin /admin/dist /usr/share/nginx/html/admin
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

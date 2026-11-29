@@ -10,11 +10,7 @@ import {
   clearSyncedItems,
 } from './offlineStore';
 
-const API_BASE_URL =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) ||
-  (typeof import.meta !== 'undefined' && import.meta.env?.PROD
-    ? '/edunem'
-    : 'http://localhost:3000');
+import { API_BASE_URL } from './apiBase';
 
 const HEALTH_URL = `${API_BASE_URL}/health`;
 const SYNC_URL = `${API_BASE_URL}/api/data`;
@@ -67,6 +63,7 @@ export async function syncPendingQueue(onSyncDone) {
       const res = await fetch(`${SYNC_URL}/${resource}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ data: latestPayload }),
       });
       if (res.ok) {

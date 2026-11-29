@@ -15,6 +15,13 @@ export default defineConfig({
     __BUILD_DATE__: JSON.stringify(new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })),
     __BUILD_MSG__: JSON.stringify(process.env.GIT_MSG || 'Actualización menor')
   },
+  server: {
+    // El backend corre aparte; así la app y la API comparten origen (cookies de sesión).
+    proxy: {
+      '/api': process.env.API_URL || 'http://localhost:3001',
+      '/health': process.env.API_URL || 'http://localhost:3001',
+    },
+  },
   plugins: [
     react(),
     VitePWA({

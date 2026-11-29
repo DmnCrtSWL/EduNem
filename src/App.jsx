@@ -23,7 +23,8 @@ import SocialWorkIntake from './components/social/SocialWorkIntake';
 import ParentPortal from './components/parent/ParentPortal';
 import TeacherSchedule from './components/teacher/TeacherSchedule';
 import Icon from './components/ui/Icon';
-import { detectActiveGroupByTime, mockGroups as initialGroups } from './data/mockGroups';
+import { detectActiveGroupByTime } from './data/mockGroups';
+import { cargarClases, cerrarSesion, sesionActual } from './lib/sesion';
 import { mockAIPlans, defaultMonthlyData } from './data/mockAIPlans';
 import { fetchGroups, fetchMonthlyPlans, saveGroups, saveMonthlyPlans } from './lib/db';
 import LessonPlanViewer from './components/teacher/LessonPlanViewer';
@@ -54,17 +55,17 @@ function AppContent() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     toggleTheme();
   };
-  const [groups, setGroups] = useState(initialGroups);
+  // Clases del docente, cargadas del backend (las da de alta el admin).
+  const [groups, setGroups] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [verificandoSesion, setVerificandoSesion] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(null);
   
   const { width } = useWindowDimensions();
   const isLargeScreen = Platform.OS === 'web' && width > 500;
 
 
-  const [selectedGroupId, setSelectedGroupId] = useState(() => {
-    const detected = detectActiveGroupByTime(new Date());
-    return detected.group.id;
-  });
+  const [selectedGroupId, setSelectedGroupId] = useState(null);
 
   const [selectedStudentForProfile, setSelectedStudentForProfile] = useState(null);
   const [selectedStudentForSOS, setSelectedStudentForSOS] = useState(null);
@@ -82,27 +83,46 @@ function AppContent() {
   const [toast, setToast] = useState(null);
   const [showBuildInfo, setShowBuildInfo] = useState(false);
 
+  // Si ya hay una sesión abierta (cookie), entra directo.
   useEffect(() => {
+    sesionActual().then((user) => {
+      if (user) handleLogin(user, { silencioso: true });
+      setVerificandoSesion(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Al iniciar sesión: clases del admin + lo que el docente ya había guardado.
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelado = false;
     async function loadData() {
-      const dbGroups = await fetchGroups();
-      const dbPlans = await fetchMonthlyPlans();
-      if (dbGroups) setGroups(dbGroups);
-      if (dbPlans) setMonthlyPlans(dbPlans);
+      setIsDataLoaded(false);
+      setErrorCarga(null);
+      try {
+        const [guardados, dbPlans] = await Promise.all([fetchGroups(), fetchMonthlyPlans()]);
+        const clases = await cargarClases(currentUser, guardados);
+        if (cancelado) return;
+        setGroups(clases);
+        if (dbPlans) setMonthlyPlans(dbPlans);
+        if (clases.length) setSelectedGroupId(detectActiveGroupByTime(new Date(), null, clases).group.id);
+      } catch (err) {
+        if (cancelado) return;
+        if (err.status === 401) { handleLogout(); return; }
+        setErrorCarga(err.message);
+      }
       setIsDataLoaded(true);
     }
     loadData();
-  }, []);
+    return () => { cancelado = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser]);
 
   const lastDetectedGroupRef = useRef(null);
   useEffect(() => {
     const interval = setInterval(() => {
-      if (!currentUser) return;
-      const userTeacherGroups = (currentUser.role === 'teacher' && currentUser.name)
-        ? groups.filter(g => !g.teacherName || g.teacherName === currentUser.name)
-        : groups;
-      const pool = userTeacherGroups.length > 0 ? userTeacherGroups : groups;
-      
-      const detected = detectActiveGroupByTime(new Date(), currentUser.name, pool);
+      if (!currentUser || groups.length === 0) return;
+      const detected = detectActiveGroupByTime(new Date(), null, groups);
       const newActiveId = detected.group.id;
       
       if (!lastDetectedGroupRef.current) {
@@ -121,17 +141,15 @@ function AppContent() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const teacherGroups = (currentUser && currentUser.role === 'teacher' && currentUser.name)
-    ? groups.filter(g => !g.teacherName || g.teacherName === currentUser.name)
-    : groups;
-  const currentTeacherGroups = teacherGroups.length > 0 ? teacherGroups : groups;
+  // Todas las clases cargadas ya son del docente con sesión.
+  const currentTeacherGroups = groups;
 
   const cdmxString = new Date().toLocaleString('en-US', { timeZone: 'America/Mexico_City' });
   const cdmxDate = new Date(cdmxString);
   const todayStr = cdmxString.split(',')[0];
 
   const currentGroup = useMemo(() => {
-    const cg = currentTeacherGroups.find(g => g.id === selectedGroupId) || currentTeacherGroups[0] || groups[0];
+    const cg = currentTeacherGroups.find(g => g.id === selectedGroupId) || currentTeacherGroups[0];
     if (!cg) return null;
     return {
       ...cg,
@@ -147,12 +165,12 @@ function AppContent() {
     };
   }, [currentTeacherGroups, selectedGroupId, groups, todayStr]);
   
-  const activeResult = detectActiveGroupByTime(cdmxDate, currentUser?.name, currentTeacherGroups);
+  const activeResult = currentTeacherGroups.length ? detectActiveGroupByTime(cdmxDate, null, currentTeacherGroups) : null;
   const day = cdmxDate.getDay();
   const currentMinutes = cdmxDate.getHours() * 60 + cdmxDate.getMinutes();
 
   let isClassInSession = false;
-  const rules = currentGroup.scheduleRules || (currentGroup.scheduleRule ? [currentGroup.scheduleRule] : []);
+  const rules = currentGroup ? (currentGroup.scheduleRules || (currentGroup.scheduleRule ? [currentGroup.scheduleRule] : [])) : [];
   for (const rule of rules) {
     if (rule.days && rule.days.includes(day)) {
       const startMin = rule.startHour * 60 + rule.startMin;
@@ -257,36 +275,56 @@ function AppContent() {
     showToast('💾 Expediente 360° guardado');
   };
 
-  const sampleStudentForRoles = currentGroup.students[0];
+  const sampleStudentForRoles = currentGroup?.students[0];
   const isMobileRole = activeRole === 'teacher' || activeRole === 'parent';
 
-  const handleLogin = (user) => {
+  const handleLogin = (user, { silencioso = false } = {}) => {
     setCurrentUser(user);
     setActiveRole(user.role);
     setIsAuthenticated(true);
-
-    const userTeacherGroups = (user.role === 'teacher' && user.name)
-      ? groups.filter(g => !g.teacherName || g.teacherName === user.name)
-      : groups;
-    const pool = userTeacherGroups.length > 0 ? userTeacherGroups : groups;
-    const detected = detectActiveGroupByTime(new Date(), user.name, pool);
-    setSelectedGroupId(detected.group.id);
-    showToast(`¡Bienvenido, ${user.name}!`);
+    if (!silencioso) showToast(`¡Bienvenido, ${user.name}!`);
   };
 
   const handleLogout = () => {
+    cerrarSesion();
     setIsAuthenticated(false);
     setCurrentUser(null);
     setActiveRole('teacher');
-    const detected = detectActiveGroupByTime(new Date(), null, groups);
-    setSelectedGroupId(detected.group.id);
+    setGroups([]);
+    setSelectedGroupId(null);
+    setIsDataLoaded(false);
   };
+
+  if (verificandoSesion) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#2563eb" />
+      </View>
+    );
+  }
 
   if (!isAuthenticated) {
     return <Login onLogin={handleLogin} />;
   }
 
-  if (!isDataLoaded) {
+  if (isDataLoaded && (errorCarga || groups.length === 0)) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Text style={{ fontSize: 40 }}>{errorCarga ? '⚠️' : '📚'}</Text>
+        <Text style={[styles.loadingText, { fontWeight: '700', color: '#0f172a', marginTop: 12 }]}>
+          {errorCarga ? 'No se pudieron cargar tus clases' : `Hola, ${currentUser.name}`}
+        </Text>
+        <Text style={[styles.loadingText, { textAlign: 'center', maxWidth: 300 }]}>
+          {errorCarga || 'Aún no tienes clases asignadas. Dirección debe asignarte materias y horario desde el admin.'}
+        </Text>
+        <TouchableOpacity onPress={handleLogout} style={{ marginTop: 24, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, backgroundColor: '#2563eb' }}>
+          <Text style={{ color: '#fff', fontWeight: '600' }}>Cerrar sesión</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (!isDataLoaded || !currentGroup) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2563eb" />

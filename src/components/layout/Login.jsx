@@ -10,7 +10,7 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
-import { authenticate } from '../../data/mockAuth';
+import { iniciarSesion } from '../../lib/sesion';
 import Icon from '../ui/Icon';
 import { lightTheme } from '../../theme/tokens';
 
@@ -25,14 +25,12 @@ export default function Login({ onLogin }) {
 
   React.useEffect(() => {
     try {
-      const saved = localStorage.getItem('edunem_saved_creds');
+      // Antes se guardaba también la contraseña en texto plano: se borra.
+      localStorage.removeItem('edunem_saved_creds');
+      const saved = localStorage.getItem('edunem_usuario');
       if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.username && parsed.password) {
-          setUsername(parsed.username);
-          setPassword(parsed.password);
-          setRememberMe(true);
-        }
+        setUsername(saved);
+        setRememberMe(true);
       }
     } catch (e) {
       console.log('No saved credentials');
@@ -49,22 +47,20 @@ export default function Login({ onLogin }) {
 
     setIsLoading(true);
 
-    setTimeout(() => {
-      const user = authenticate(username, password);
-      if (user) {
+    iniciarSesion(username.trim(), password)
+      .then((user) => {
         if (Platform.OS === 'web') {
-          if (rememberMe) {
-            localStorage.setItem('edunem_saved_creds', JSON.stringify({ username, password }));
-          } else {
-            localStorage.removeItem('edunem_saved_creds');
-          }
+          // Solo se recuerda el usuario; la sesión se mantiene con una cookie segura.
+          if (rememberMe) localStorage.setItem('edunem_usuario', username.trim());
+          else localStorage.removeItem('edunem_usuario');
         }
         onLogin(user);
-      } else {
-        setError('Credenciales incorrectas. Intenta de nuevo.');
+      })
+      .catch((err) => {
+        setError(err.status === 401 ? 'Correo, matrícula o contraseña incorrectos.' : err.message);
+        setPassword('');
         setIsLoading(false);
-      }
-    }, 600);
+      });
   };
 
   return (
@@ -87,7 +83,7 @@ export default function Login({ onLogin }) {
 
           {/* Form Fields */}
           <View style={styles.formGroup}>
-            <Text style={styles.label}>USUARIO</Text>
+            <Text style={styles.label}>CORREO O MATRÍCULA</Text>
             <TextInput
               style={[
                 styles.input,
@@ -98,7 +94,7 @@ export default function Login({ onLogin }) {
                 setUsername(text);
                 if (error) setError('');
               }}
-              placeholder="Ej. docente"
+              placeholder="PER-2026-0001"
               placeholderTextColor={lightTheme.inputPlaceholder}
               autoCapitalize="none"
               autoCorrect={false}
@@ -137,7 +133,7 @@ export default function Login({ onLogin }) {
             <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
               {rememberMe && <Icon name="check" size={12} color="#ffffff" />}
             </View>
-            <Text style={styles.checkboxLabel}>Recordarme</Text>
+            <Text style={styles.checkboxLabel}>Recordar usuario</Text>
           </TouchableOpacity>
 
           {Boolean(error) && (

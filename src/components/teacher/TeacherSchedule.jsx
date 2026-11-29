@@ -41,7 +41,7 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
   const [calendarView, setCalendarView] = useState('today');
   
   const activeBlocks = React.useMemo(() => {
-    if (!groups || groups.length === 0) return SCHEDULE_BLOCKS;
+    if (!groups || groups.length === 0) return [];
     const teacherGroups = currentUser && currentUser.name
       ? groups.filter(g => !g.teacherName || g.teacherName === currentUser.name)
       : groups;

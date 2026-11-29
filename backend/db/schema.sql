@@ -1,0 +1,158 @@
+-- Esquema de control escolar (secundaria, Plan de Estudios 2022 / NEM).
+-- Idempotente: se ejecuta en cada arranque del backend.
+
+-- ─── Personal y roles ───────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS roles (
+  id        serial PRIMARY KEY,
+  clave     text NOT NULL UNIQUE,          -- direccion, subdireccion, docente…
+  nombre    text NOT NULL,
+  orden     smallint NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS personal (
+  id                serial PRIMARY KEY,
+  apellido_paterno  text NOT NULL,
+  apellido_materno  text NOT NULL DEFAULT '',
+  nombres           text NOT NULL,
+  activo            boolean NOT NULL DEFAULT true,
+  creado_en         timestamptz NOT NULL DEFAULT now(),
+  actualizado_en    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Una persona puede tener varios roles (p. ej. Subdirección + Docente).
+CREATE TABLE IF NOT EXISTS personal_roles (
+  personal_id  integer NOT NULL REFERENCES personal(id) ON DELETE CASCADE,
+  rol_id       integer NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
+  PRIMARY KEY (personal_id, rol_id)
+);
+
+-- ─── Plan de estudios ───────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS campos_formativos (
+  id      serial PRIMARY KEY,
+  clave   text NOT NULL UNIQUE,
+  nombre  text NOT NULL,
+  orden   smallint NOT NULL DEFAULT 0
+);
+
+-- Una fila por disciplina y grado (Historia de 1°, Historia de 2°…).
+CREATE TABLE IF NOT EXISTS materias (
+  id                  serial PRIMARY KEY,
+  clave               text NOT NULL UNIQUE,      -- p. ej. FCE-2
+  nombre              text NOT NULL,             -- Formación Cívica y Ética
+  grado               smallint NOT NULL CHECK (grado BETWEEN 1 AND 3),
+  campo_formativo_id  integer NOT NULL REFERENCES campos_formativos(id),
+  orden               smallint NOT NULL DEFAULT 0
+);
+
+-- ─── Ciclo escolar ──────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS ciclos_escolares (
+  id      serial PRIMARY KEY,
+  nombre  text NOT NULL UNIQUE,      -- 2026-2027
+  anio_inicio smallint NOT NULL UNIQUE,
+  activo  boolean NOT NULL DEFAULT false
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ciclos_un_activo ON ciclos_escolares (activo) WHERE activo;
+
+-- ─── Alumnos (matrícula permanente) ─────────────────────────────────
+-- La matrícula es AAAA-NNNN: año en que el alumno ingresó a 1° + consecutivo.
+-- No cambia al subir de grado ni al cambiar de grupo.
+CREATE TABLE IF NOT EXISTS matricula_consecutivos (
+  generacion  smallint PRIMARY KEY,
+  ultimo      integer NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS alumnos (
+  id                serial PRIMARY KEY,
+  matricula         text NOT NULL UNIQUE,
+  generacion        smallint NOT NULL,          -- año de ingreso a 1°
+  apellido_paterno  text NOT NULL,
+  apellido_materno  text NOT NULL DEFAULT '',
+  nombres           text NOT NULL,
+  estatus           text NOT NULL DEFAULT 'activo'
+                    CHECK (estatus IN ('activo','baja','egresado')),
+  creado_en         timestamptz NOT NULL DEFAULT now(),
+  actualizado_en    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS alumnos_nombre_idx ON alumnos (apellido_paterno, apellido_materno, nombres);
+
+-- ─── Clases (grupos) ────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS grupos (
+  id        serial PRIMARY KEY,
+  ciclo_id  integer NOT NULL REFERENCES ciclos_escolares(id) ON DELETE CASCADE,
+  grado     smallint NOT NULL CHECK (grado BETWEEN 1 AND 3),
+  letra     text NOT NULL CHECK (letra ~ '^[A-Z]$'),
+  aula      text NOT NULL DEFAULT '',
+  UNIQUE (ciclo_id, grado, letra)
+);
+
+-- Un alumno pertenece a un solo grupo por ciclo. Su historial son las
+-- inscripciones de ciclos anteriores.
+CREATE TABLE IF NOT EXISTS inscripciones (
+  id         serial PRIMARY KEY,
+  alumno_id  integer NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE,
+  grupo_id   integer NOT NULL REFERENCES grupos(id) ON DELETE CASCADE,
+  ciclo_id   integer NOT NULL REFERENCES ciclos_escolares(id) ON DELETE CASCADE,
+  creado_en  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (alumno_id, ciclo_id)
+);
+CREATE INDEX IF NOT EXISTS inscripciones_grupo_idx ON inscripciones (grupo_id);
+
+-- ─── Asignaciones docente + grupo + materia, y su horario ───────────
+CREATE TABLE IF NOT EXISTS asignaciones (
+  id           serial PRIMARY KEY,
+  grupo_id     integer NOT NULL REFERENCES grupos(id) ON DELETE CASCADE,
+  materia_id   integer NOT NULL REFERENCES materias(id),
+  personal_id  integer REFERENCES personal(id) ON DELETE SET NULL,
+  UNIQUE (grupo_id, materia_id)
+);
+
+CREATE TABLE IF NOT EXISTS horarios (
+  id             serial PRIMARY KEY,
+  asignacion_id  integer NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+  dia            smallint NOT NULL CHECK (dia BETWEEN 1 AND 5),  -- 1 = lunes
+  inicio         time NOT NULL,
+  fin            time NOT NULL CHECK (fin > inicio)
+);
+
+-- ─── Acceso al admin ────────────────────────────────────────────────
+-- Una cuenta puede pertenecer a alguien del personal o ser la cuenta
+-- inicial del sistema (personal_id nulo, es_admin = true).
+CREATE TABLE IF NOT EXISTS usuarios (
+  id             serial PRIMARY KEY,
+  usuario        text NOT NULL UNIQUE,
+  password_hash  text NOT NULL,
+  personal_id    integer UNIQUE REFERENCES personal(id) ON DELETE CASCADE,
+  es_admin       boolean NOT NULL DEFAULT false,
+  activo         boolean NOT NULL DEFAULT true,
+  sesion_version integer NOT NULL DEFAULT 1,   -- subirla invalida las sesiones abiertas
+  ultimo_acceso  timestamptz,
+  creado_en      timestamptz NOT NULL DEFAULT now()
+);
+
+-- ─── Datos de contacto y matrícula de personal ──────────────────────
+-- Matrícula de personal: PER-AAAA-NNNN (año de alta + consecutivo).
+-- Se distingue de la de alumnos (AAAA-NNNN) por el prefijo PER.
+ALTER TABLE personal ADD COLUMN IF NOT EXISTS matricula text UNIQUE;
+ALTER TABLE personal ADD COLUMN IF NOT EXISTS correo text;
+ALTER TABLE personal ADD COLUMN IF NOT EXISTS telefono text NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS personal_correo_idx ON personal (lower(correo));
+
+CREATE TABLE IF NOT EXISTS personal_consecutivos (
+  anio    smallint PRIMARY KEY,
+  ultimo  integer NOT NULL DEFAULT 0
+);
+
+-- Personal dado de alta antes de existir la matrícula de personal.
+DO $$
+DECLARE p record; n integer;
+BEGIN
+  FOR p IN SELECT id, extract(year FROM creado_en)::int AS anio FROM personal WHERE matricula IS NULL ORDER BY id LOOP
+    INSERT INTO personal_consecutivos (anio, ultimo) VALUES (p.anio, 1)
+      ON CONFLICT (anio) DO UPDATE SET ultimo = personal_consecutivos.ultimo + 1
+      RETURNING ultimo INTO n;
+    UPDATE personal SET matricula = 'PER-' || p.anio || '-' || lpad(n::text, 4, '0') WHERE id = p.id;
+  END LOOP;
+END $$;
+
+-- Acceso al admin otorgado a una persona aunque no sea Dirección/Subdirección.
+ALTER TABLE personal ADD COLUMN IF NOT EXISTS acceso_admin boolean NOT NULL DEFAULT false;
