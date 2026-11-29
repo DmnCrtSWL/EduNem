@@ -33,6 +33,36 @@ const SCHEDULE_BLOCKS = [
   { id: '2b', day: 5, startH: 8, startM: 40, endH: 10, endM: 20, timeStr: '08:40 - 10:20', title: '2°B - Matemáticas II', room: 'Aula 12 - Edificio B', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' }
 ];
 
+// Abreviatura corta para los bloques chicos del horario (vista 3 días y semana).
+const ABREVIATURAS = {
+  'Formación Cívica y Ética': 'FCyE',
+  'Integración Curricular': 'Int. Curr.',
+  'Educación Física': 'Ed. Fís.',
+  'Tutoría y Educación Socioemocional': 'Tutoría',
+};
+function abreviarMateria(nombre = '') {
+  if (ABREVIATURAS[nombre]) return ABREVIATURAS[nombre];
+  const sinParentesis = nombre.replace(/\s*\(.*\)/, '');
+  return sinParentesis.length <= 10 ? sinParentesis : `${sinParentesis.slice(0, 8)}.`;
+}
+
+// Un color por materia, estable, para distinguirlas en el horario.
+const PALETA = [
+  { color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
+  { color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+  { color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
+  { color: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe' },
+  { color: '#0d9488', bg: '#f0fdfa', border: '#99f6e4' },
+  { color: '#db2777', bg: '#fdf2f8', border: '#fbcfe8' },
+];
+const COLOR_FIJO = { 'Formación Cívica y Ética': 0, 'Integración Curricular': 1 };
+function colorMateria(nombre = '') {
+  if (nombre in COLOR_FIJO) return PALETA[COLOR_FIJO[nombre]];
+  let h = 0;
+  for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PALETA[h % PALETA.length];
+}
+
 export default function TeacherSchedule({ groups, currentUser, onSelectGroup, onNavigateToList }) {
   const { theme } = useTheme();
   const [pushEnabled, setPushEnabled] = useState(true);
@@ -51,12 +81,8 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
     sourceGroups.forEach(g => {
       const rules = g.scheduleRules || (g.scheduleRule ? [g.scheduleRule] : []);
       if (rules.length === 0) return;
-      const isMath = g.subject.includes('Matemáticas');
-      const isCie = g.subject.includes('Ciencias');
-      const isHis = g.subject.includes('Historia');
-      const color = isMath ? '#059669' : isCie ? '#0d9488' : isHis ? '#d97706' : '#2563eb';
-      const bg = isMath ? '#ecfdf5' : isCie ? '#f0fdfa' : isHis ? '#fffbeb' : '#eff6ff';
-      const border = isMath ? '#a7f3d0' : isCie ? '#99f6e4' : isHis ? '#fde68a' : '#bfdbfe';
+      const { color, bg, border } = colorMateria(g.subject);
+      const short = abreviarMateria(g.subject);
 
       rules.forEach(rule => {
         if (!rule.days) return;
@@ -76,6 +102,10 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
             endM: rule.endMin,
             timeStr: `${sH}:${sM} - ${eH}:${eM}`,
             title: g.name,
+            short,
+            grupo: `${g.grade}${g.group}`,
+            materia: g.subject,
+            alumnos: g.totalStudents ?? (g.students || []).length,
             room: g.classroom || 'Aula',
             color,
             bg,
@@ -96,6 +126,36 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
   const monthNames = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
   const dateHeaderStr = `${dayNames[cdmxDate.getDay()]} ${cdmxDate.getDate()} DE ${monthNames[cdmxDate.getMonth()]}`;
   const todayBlocks = activeBlocks.filter(b => b.day === todayDayId);
+
+  // Vista Hoy: en fin de semana se muestra el lunes como "próximo día de clases".
+  const esFinDeSemana = currentDayNum === 0 || currentDayNum === 6;
+  const fechaVista = new Date(cdmxDate);
+  if (esFinDeSemana) fechaVista.setDate(cdmxDate.getDate() + (currentDayNum === 6 ? 2 : 1));
+  const diaVista = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][fechaVista.getDay()];
+  const mesVista = monthNames[fechaVista.getMonth()].toLowerCase();
+  const ahoraMin = esFinDeSemana ? -1 : cdmxDate.getHours() * 60 + cdmxDate.getMinutes();
+  const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const duracionTxt = (min) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`);
+  const itemsHoy = [];
+  let minutosFrente = 0;
+  todayBlocks.forEach((b, i) => {
+    const ini = b.startH * 60 + b.startM;
+    const fin = b.endH * 60 + b.endM;
+    minutosFrente += fin - ini;
+    const prev = todayBlocks[i - 1];
+    if (prev) {
+      const finPrev = prev.endH * 60 + prev.endM;
+      if (ini - finPrev >= 10) {
+        const cubreReceso = finPrev <= 10 * 60 + 50 && ini >= 11 * 60 + 10;
+        const tipo = cubreReceso && ini - finPrev <= 20 ? 'receso' : 'libre';
+        itemsHoy.push({ tipo, ini: finPrev, fin: ini, conReceso: cubreReceso && tipo === 'libre' });
+      }
+    }
+    const estado = ahoraMin < 0 ? 'futura' : ahoraMin >= fin ? 'terminada' : ahoraMin >= ini ? 'en_curso' : 'futura';
+    itemsHoy.push({ tipo: 'clase', block: b, ini, fin, estado });
+  });
+  const siguiente = itemsHoy.find((x) => x.tipo === 'clase' && x.estado === 'futura');
+  const ultimaClase = todayBlocks[todayBlocks.length - 1];
 
   const handleSelectBlock = (block) => {
     onSelectGroup(block.groupId || block.id);
@@ -213,72 +273,100 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
         ))}
       </View>
 
-      {/* TAB 1: HOY */}
+      {/* TAB 1: HOY — línea de tiempo del día */}
       {calendarView === 'today' && (
         <View style={styles.todayContainer}>
-          {/* Date Header & Assigned Count Pill */}
-          <View style={[styles.dateHeaderRow, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}>
-            <View style={styles.dateHeaderSub}>
-              <Icon name="calendar" size={14} color={theme.colors.primary} />
-              <Text style={[styles.dateHeaderText, { color: theme.colors.textMain }]}>{dateHeaderStr}</Text>
-            </View>
-            <View style={[styles.assignedPill, { backgroundColor: theme.colors.bgPrimary }]}>
-              <Text style={[styles.assignedPillText, { color: theme.colors.primary }]}>{todayBlocks.length} {todayBlocks.length === 1 ? 'Clase Asignada' : 'Clases Asignadas'}</Text>
+          <View style={styles.hoyHeader}>
+            <View>
+              <Text style={[styles.hoyDia, { color: theme.colors.textMain }]}>{diaVista} {fechaVista.getDate()} de {mesVista}</Text>
+              <Text style={[styles.hoySub, { color: theme.colors.textMuted }]}>
+                {[
+                  esFinDeSemana ? 'Próximo día de clases' : null,
+                  todayBlocks.length ? `${todayBlocks.length} ${todayBlocks.length === 1 ? 'clase' : 'clases'}` : 'Sin clases',
+                  todayBlocks.length ? `${duracionTxt(minutosFrente)} frente a grupo` : null,
+                  todayBlocks.length ? `sales ${hm(ultimaClase.endH * 60 + ultimaClase.endM)}` : null,
+                ].filter(Boolean).join(' · ')}
+              </Text>
             </View>
           </View>
 
-          {/* Schedule Cards */}
-          <View style={styles.blocksList}>
-            {todayBlocks.map((block, i) => {
-              const darkCardBg = block.id === '2b'
-                ? 'rgba(5, 150, 105, 0.16)'
-                : block.id === '3a'
-                  ? 'rgba(37, 99, 235, 0.16)'
-                  : 'rgba(217, 119, 6, 0.16)';
-              const darkCardBorder = block.id === '2b'
-                ? 'rgba(5, 150, 105, 0.35)'
-                : block.id === '3a'
-                  ? 'rgba(37, 99, 235, 0.35)'
-                  : 'rgba(217, 119, 6, 0.35)';
+          {todayBlocks.length === 0 && (
+            <View style={[styles.hoyVacio, { borderColor: theme.colors.borderLight }]}>
+              <Icon name="coffee" size={20} color={theme.colors.textMuted} />
+              <Text style={[styles.hoySub, { color: theme.colors.textMuted, textAlign: 'center' }]}>No tienes clases asignadas este día.</Text>
+            </View>
+          )}
 
-              const cardBg = theme.isDark ? darkCardBg : block.bg;
-              const cardBorder = theme.isDark ? darkCardBorder : block.border;
-              const titleColor = theme.isDark ? '#ffffff' : '#0f172a';
-              const subTextColor = theme.isDark ? '#94a3b8' : '#64748b';
+          <View style={styles.timeline}>
+            {itemsHoy.map((it, i) => {
+              const ultimo = i === itemsHoy.length - 1;
+              if (it.tipo !== 'clase') {
+                return (
+                  <View key={`gap-${i}`} style={styles.tlRow}>
+                    <View style={styles.tlTimeCol}>
+                      <Text style={[styles.tlTimeEnd, { color: theme.colors.textMuted }]}>{hm(it.ini)}</Text>
+                    </View>
+                    <View style={styles.tlRail}>
+                      <View style={[styles.tlLine, styles.tlLineDashed, { borderColor: theme.colors.borderLight }]} />
+                    </View>
+                    <View style={styles.tlGap}>
+                      <Icon name="coffee" size={13} color={theme.colors.textMuted} />
+                      <Text style={[styles.tlGapText, { color: theme.colors.textMuted }]}>
+                        {it.tipo === 'receso' ? 'Receso' : 'Libre'} · {duracionTxt(it.fin - it.ini)}{it.conReceso ? ' · incluye receso' : ''}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              }
+              const b = it.block;
+              const enCurso = it.estado === 'en_curso';
+              const terminada = it.estado === 'terminada';
+              const esSiguiente = siguiente === it && !esFinDeSemana;
+              const fondo = theme.isDark ? 'rgba(255,255,255,0.04)' : '#ffffff';
               return (
-                <TouchableOpacity
-                  key={`${block.id}-${i}`}
-                  onPress={() => handleSelectBlock(block)}
-                  style={[styles.blockCard, { backgroundColor: cardBg, borderColor: cardBorder, borderLeftColor: block.color }]}
-                >
-                  <View style={styles.blockTimeRow}>
-                    <Icon name="clock" size={11} color={subTextColor} />
-                    <Text style={[styles.blockTimeText, { color: subTextColor }]}>{block.timeStr}</Text>
+                <View key={`${b.id}-${i}`} style={[styles.tlRow, terminada && { opacity: 0.5 }]}>
+                  <View style={styles.tlTimeCol}>
+                    <Text style={[styles.tlTimeStart, { color: theme.colors.textMain }]}>{hm(it.ini)}</Text>
+                    <Text style={[styles.tlTimeEnd, { color: theme.colors.textMuted }]}>{hm(it.fin)}</Text>
                   </View>
-                  <Text style={[styles.blockTitle, { color: titleColor }]}>{block.title}</Text>
-                  <View style={styles.blockRoomRow}>
-                    <Icon name="map-pin" size={12} color={subTextColor} />
-                    <Text style={[styles.blockRoomText, { color: subTextColor }]}>{block.room}</Text>
+                  <View style={styles.tlRail}>
+                    <View style={[styles.tlDot, { borderColor: b.color, backgroundColor: enCurso ? b.color : fondo }]} />
+                    {!ultimo && <View style={[styles.tlLine, { backgroundColor: theme.colors.borderLight }]} />}
                   </View>
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => handleSelectBlock(b)}
+                    style={[
+                      styles.tlCard,
+                      { backgroundColor: enCurso ? (theme.isDark ? 'rgba(37,99,235,0.18)' : b.bg) : fondo, borderColor: enCurso ? b.color : theme.colors.borderLight },
+                    ]}
+                  >
+                    <View style={[styles.tlAccent, { backgroundColor: b.color }]} />
+                    <View style={styles.tlCardBody}>
+                      <View style={styles.tlCardTop}>
+                        <Text style={[styles.tlGrupo, { color: theme.colors.textMain }]}>{b.grupo}</Text>
+                        {(enCurso || esSiguiente) && (
+                          <View style={[styles.tlChip, { backgroundColor: enCurso ? b.color : theme.colors.bgPrimary }]}>
+                            <Text style={[styles.tlChipText, { color: enCurso ? '#ffffff' : theme.colors.primary }]}>
+                              {enCurso ? 'En curso' : ahoraMin >= 0 ? `En ${duracionTxt(it.ini - ahoraMin)}` : 'Siguiente'}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={[styles.tlMateria, { color: b.color }]} numberOfLines={1}>{b.materia}</Text>
+                      <View style={styles.tlMeta}>
+                        <Icon name="map-pin" size={11} color={theme.colors.textMuted} />
+                        <Text style={[styles.tlMetaText, { color: theme.colors.textMuted }]}>{b.room}</Text>
+                        <Text style={[styles.tlMetaText, { color: theme.colors.textMuted }]}>·</Text>
+                        <Icon name="user" size={11} color={theme.colors.textMuted} />
+                        <Text style={[styles.tlMetaText, { color: theme.colors.textMuted }]}>{b.alumnos} alumnos</Text>
+                      </View>
+                    </View>
+                    <Icon name="arrow-right" size={15} color={theme.colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
               );
             })}
-          </View>
-
-          {/* Current Time Red Line Indicator */}
-          <View style={styles.nowIndicatorRow}>
-            <View style={styles.nowDot} />
-            <View style={styles.nowLine} />
-            <Text style={styles.nowText}>AHORA ({timeString})</Text>
-          </View>
-
-          {/* Dashed Free Block Container */}
-          <View style={[styles.freeBlockCard, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}>
-            <Icon name="coffee" size={16} color={theme.colors.textMuted} />
-            <Text style={[styles.freeBlockText, { color: theme.colors.textMuted }]}>
-              12:30 - 16:00 hrs • Bloque sin clases frente a grupo{'\n'}
-              (Planeación / Libre)
-            </Text>
           </View>
         </View>
       )}
@@ -306,6 +394,7 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
                   >
                     <Text style={[styles.smallCardTime, { color: block.color }]}>{block.timeStr.split(' - ')[0]}</Text>
                     <Text style={[styles.smallCardTitle, { color: theme.colors.textMain }]}>{block.title.split(' - ')[0]}</Text>
+                    {block.short && <Text style={[styles.smallCardRoom, { color: block.color, fontWeight: '600' }]} numberOfLines={1}>{block.short}</Text>}
                     <Text style={[styles.smallCardRoom, { color: theme.colors.textMuted }]}>{(block.room || '').split(' - ')[0]}</Text>
                   </TouchableOpacity>
                 ))}
@@ -316,35 +405,91 @@ export default function TeacherSchedule({ groups, currentUser, onSelectGroup, on
       )}
 
       {/* TAB 3: SEMANA (FIT TO SCREEN - NO HORIZONTAL SCROLL) */}
-      {calendarView === 'week' && (
-        <View style={styles.threeDaysContainer}>
-          <View style={styles.multiColumnHeaderRow}>
-            {WEEK_DAYS.map((d) => (
-              <View key={d.id} style={[styles.dayHeaderCol, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }, d.id === 2 && styles.dayHeaderColActive]}>
-                <Text style={[styles.dayHeaderShort, { color: theme.colors.textMuted }, d.id === 2 && styles.dayHeaderShortActive]}>{d.short}</Text>
-                <Text style={[styles.dayHeaderNum, { color: theme.colors.textMain }, d.id === 2 && styles.dayHeaderNumActive]}>{d.dateNum}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.multiColumnContainer}>
-            {WEEK_DAYS.map((d) => (
-              <View key={d.id} style={styles.dayColumn}>
-                {activeBlocks.filter(b => b.day === d.id).map((block, idx) => (
-                  <TouchableOpacity
-                    key={idx}
-                    style={[styles.smallCard, { borderLeftColor: block.color, backgroundColor: theme.isDark ? 'rgba(30, 41, 59, 0.9)' : block.bg, borderColor: theme.isDark ? 'rgba(255,255,255,0.1)' : block.border, paddingHorizontal: 3, paddingVertical: 6 }]}
-                    onPress={() => handleSelectBlock(block)}
-                  >
-                    <Text style={[styles.smallCardTime, { color: block.color, fontSize: 9 }]}>{block.timeStr.split(' - ')[0]}</Text>
-                    <Text style={[styles.smallCardTitle, { color: theme.colors.textMain, fontSize: 10 }]} numberOfLines={1}>{block.title.split(' - ')[0]}</Text>
-                  </TouchableOpacity>
+      {/* TAB 3: SEMANA — cuadrícula hora × día, como el horario impreso */}
+      {calendarView === 'week' && (() => {
+        // Lunes de la semana visible (en fin de semana, la siguiente).
+        const lunes = new Date(cdmxDate);
+        const dow = cdmxDate.getDay();
+        lunes.setDate(cdmxDate.getDate() + (dow === 0 ? 1 : dow === 6 ? 2 : 1 - dow));
+        const dias = WEEK_DAYS.map((d, i) => {
+          const f = new Date(lunes);
+          f.setDate(lunes.getDate() + i);
+          return { ...d, fecha: f.getDate(), esHoy: !esFinDeSemana && d.id === dow };
+        });
+        // Filas: cada horario de inicio distinto; se marca el receso si hay hueco de 10:50 a 11:10.
+        const filas = [];
+        const vistos = new Set();
+        for (const b of activeBlocks) {
+          const k = b.startH * 60 + b.startM;
+          if (vistos.has(k)) continue;
+          vistos.add(k);
+          filas.push({ ini: k, fin: b.endH * 60 + b.endM });
+        }
+        filas.sort((a, b) => a.ini - b.ini);
+        const conReceso = [];
+        filas.forEach((f, i) => {
+          if (i > 0 && filas[i - 1].fin <= 650 && f.ini >= 670) conReceso.push({ receso: true });
+          conReceso.push(f);
+        });
+        const materiasSemana = [...new Map(activeBlocks.map((b) => [b.materia, b])).values()];
+        return (
+          <View style={styles.wkContainer}>
+            <View style={[styles.wkTable, { borderColor: theme.colors.borderLight, backgroundColor: theme.isDark ? 'rgba(255,255,255,0.03)' : '#ffffff' }]}>
+              <View style={[styles.wkRow, styles.wkHeadRow, { borderColor: theme.colors.borderLight }]}>
+                <View style={styles.wkTimeCell} />
+                {dias.map((d) => (
+                  <View key={d.id} style={styles.wkHeadCell}>
+                    <Text style={[styles.wkHeadDay, { color: d.esHoy ? theme.colors.primary : theme.colors.textMuted }]}>{d.short.toUpperCase()}</Text>
+                    <View style={[styles.wkHeadNumWrap, d.esHoy && { backgroundColor: theme.colors.primary }]}>
+                      <Text style={[styles.wkHeadNum, { color: d.esHoy ? '#ffffff' : theme.colors.textMain }]}>{d.fecha}</Text>
+                    </View>
+                  </View>
                 ))}
               </View>
-            ))}
+              {conReceso.map((f, i) => f.receso ? (
+                <View key={`r-${i}`} style={[styles.wkReceso, { backgroundColor: theme.colors.bgRow }]}>
+                  <Text style={[styles.wkRecesoText, { color: theme.colors.textMuted }]}>RECESO</Text>
+                </View>
+              ) : (
+                <View key={f.ini} style={[styles.wkRow, { borderColor: theme.colors.borderLight }, i === conReceso.length - 1 && { borderBottomWidth: 0 }]}>
+                  <View style={styles.wkTimeCell}>
+                    <Text style={[styles.wkTime, { color: theme.colors.textMain }]}>{hm(f.ini)}</Text>
+                  </View>
+                  {dias.map((d) => {
+                    const b = activeBlocks.find((x) => x.day === d.id && x.startH * 60 + x.startM === f.ini);
+                    const enCurso = b && d.esHoy && ahoraMin >= f.ini && ahoraMin < f.fin;
+                    return (
+                      <View key={d.id} style={[styles.wkCell, d.esHoy && { backgroundColor: theme.isDark ? 'rgba(37,99,235,0.08)' : 'rgba(37,99,235,0.04)' }]}>
+                        {b && (
+                          <TouchableOpacity
+                            activeOpacity={0.75}
+                            onPress={() => handleSelectBlock(b)}
+                            style={[styles.wkChip, { backgroundColor: enCurso ? b.color : (theme.isDark ? 'rgba(255,255,255,0.06)' : b.bg), borderColor: enCurso ? b.color : b.border }]}
+                          >
+                            <Text style={[styles.wkChipText, { color: enCurso ? '#ffffff' : b.color }]}>{b.grupo}</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+            {materiasSemana.length > 0 && (
+              <View style={styles.wkLegend}>
+                {materiasSemana.map((b) => (
+                  <View key={b.materia} style={styles.wkLegendItem}>
+                    <View style={[styles.wkLegendDot, { backgroundColor: b.color }]} />
+                    <Text style={[styles.wkLegendText, { color: theme.colors.textMuted }]}>
+                      {b.materia} · {activeBlocks.filter((x) => x.materia === b.materia).length} h
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
-        </View>
-      )}
+        );
+      })()}
 
     </ScrollView>
   );
@@ -523,6 +668,54 @@ const styles = StyleSheet.create({
   todayContainer: {
     gap: 12,
   },
+  wkContainer: { paddingBottom: 90 },
+  wkTable: { borderWidth: 1, borderRadius: 20, overflow: 'hidden' },
+  wkRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, minHeight: 46 },
+  wkHeadRow: { minHeight: 58 },
+  wkTimeCell: { width: 46, alignItems: 'center', justifyContent: 'center' },
+  wkTime: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  wkHeadCell: { flex: 1, alignItems: 'center', gap: 3 },
+  wkHeadDay: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  wkHeadNumWrap: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  wkHeadNum: { fontSize: 13, fontWeight: '800' },
+  wkCell: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 3 },
+  wkChip: { width: '100%', borderWidth: 1, borderRadius: 10, paddingVertical: 7, alignItems: 'center' },
+  wkChipText: { fontSize: 13, fontWeight: '800' },
+  wkReceso: { paddingVertical: 4, alignItems: 'center' },
+  wkRecesoText: { fontSize: 9, fontWeight: '800', letterSpacing: 2 },
+  wkLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 14, paddingHorizontal: 4 },
+  wkLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  wkLegendDot: { width: 8, height: 8, borderRadius: 4 },
+  wkLegendText: { fontSize: 11, fontWeight: '600' },
+  hoyHeader: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 18, gap: 12 },
+  hoyDia: { fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
+  hoySub: { fontSize: 13, marginTop: 2 },
+  hoyStats: { flexDirection: 'row', gap: 8 },
+  hoyStat: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7, alignItems: 'center', minWidth: 58 },
+  hoyStatNum: { fontSize: 15, fontWeight: '800' },
+  hoyStatLbl: { fontSize: 10, fontWeight: '600' },
+  hoyVacio: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 18, padding: 28, alignItems: 'center', gap: 8 },
+  timeline: { paddingBottom: 90 },
+  tlRow: { flexDirection: 'row', alignItems: 'stretch' },
+  tlTimeCol: { width: 48, paddingTop: 14, alignItems: 'flex-end' },
+  tlTimeStart: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  tlTimeEnd: { fontSize: 11, fontWeight: '600', marginTop: 2, fontVariant: ['tabular-nums'] },
+  tlRail: { width: 28, alignItems: 'center' },
+  tlDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 3, marginTop: 17, zIndex: 1 },
+  tlLine: { width: 2, flex: 1, marginTop: -2 },
+  tlLineDashed: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', marginTop: 0 },
+  tlCard: { flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 18, marginBottom: 12, paddingVertical: 12, paddingRight: 12, overflow: 'hidden', shadowColor: '#0f172a', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  tlAccent: { width: 4, alignSelf: 'stretch', borderRadius: 4, marginLeft: 8, marginRight: 12 },
+  tlCardBody: { flex: 1, gap: 2 },
+  tlCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  tlGrupo: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
+  tlMateria: { fontSize: 13, fontWeight: '700' },
+  tlMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  tlMetaText: { fontSize: 11, fontWeight: '500' },
+  tlChip: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  tlChipText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.2 },
+  tlGap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingLeft: 4, marginBottom: 12 },
+  tlGapText: { fontSize: 12, fontWeight: '600' },
   dateHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
