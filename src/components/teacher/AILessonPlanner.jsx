@@ -160,7 +160,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
         [group.id]: {
           ...prev[group.id],
           stage: 'approved',
-          directorFeedback: `👑 Aprobado por Dirección #45: Plan validado con el lema «${currentMonthData.teacherMotto}». Excelente articulación de clases sin internet.`
+          directorFeedback: `👑 Aprobado por Dirección de la EST 150: Plan validado con el lema «${currentMonthData.teacherMotto}». Excelente articulación de clases sin internet.`
         }
       }));
       setIsTyping(false);
@@ -246,7 +246,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
               <Text style={[styles.aiTagText, { color: theme.colors.primary }]}>Buscando enfoques curriculares IA...</Text>
             </View>
             <Text style={[styles.bubbleMessageText, { color: theme.colors.textMain }]}>
-              ¡Hola Profe! Para tu planeación de <Text style={{ fontWeight: '800' }}>{currentMonthData.subject}</Text>, ya vinculé tu escuela (Plantel #45, sin internet), tus 42 alumnos y el programa NEM. Como primer paso, <Text style={{ fontWeight: '800' }}>escribe abajo tu Lema o Filosofía Docente</Text> (algo concreto que te defina en el aula):
+              ¡Hola Profe! Para tu planeación de <Text style={{ fontWeight: '800' }}>{currentMonthData.subject}</Text>, ya vinculé tu escuela (EST 150, Morelia), tu grupo y el programa NEM. Como primer paso, <Text style={{ fontWeight: '800' }}>escribe abajo tu Lema o Filosofía Docente</Text> (algo concreto que te defina en el aula):
             </Text>
           </View>
         </View>

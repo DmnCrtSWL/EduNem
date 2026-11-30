@@ -32,38 +32,47 @@ export const NEM_OFFICIAL_PILARS = {
   evaluacionFormativa: 'Evaluación autorregulada y continua, centrada en el proceso de aprendizaje sin enfoque punitivo.'
 };
 
+// Contexto real de la escuela. Fuentes: listas de asistencia y horario oficiales
+// del ciclo 2026-2027, directorio SEP (escuelasmex.com, datos 2022-23), INEGI 2010
+// (localidad Villa Magna) y prensa local (nov. 2026). Lo marcado como
+// "Por confirmar" aún no tiene fuente: no se debe inventar.
 export const SCHOOL_CONTEXT_ROBUST = {
   institution: {
-    name: 'Escuela Secundaria Técnica #45 "Vicente Guerrero"',
-    cct: '14DST0045Z',
-    zone: 'Zona Escolar 04 - Sector 02',
-    shift: 'Matutino (07:00 - 13:40 hrs)',
-    address: 'Av. Constitución s/n esq. Tabachines, Col. Santa Margarita, Zapopan, Jalisco, C.P. 45140',
-    enrollmentTotal: 580,
-    averageClassSize: 40
+    name: 'Escuela Secundaria Técnica No. 150',
+    shortName: 'EST 150',
+    cct: '16DST0150Q',
+    zone: 'Zona Escolar 01',
+    shift: 'Matutino (07:30 - 14:30 hrs, receso 10:50 - 11:10)',
+    address: 'Calle Cacatuas s/n, Conj. Hab. La Hacienda (zona Villa Magna), Morelia, Michoacán, C.P. 58330',
+    founded: 2014,
+    enrollmentTotal: 477,           // listas 2026-2027: 1° 174, 2° 151, 3° 152
+    groups: 12,                     // A–D en cada grado
+    averageClassSize: 40,
+    workshops: ['Contabilidad', 'Diseño', 'Confección del vestido', 'Informática'],
+    status: 'Escuela prioritaria; alumnado con Beca Benito Juárez',
   },
   communityProfile: {
-    socioeconomicLevel: 'Urbano marginal / Medio-bajo',
-    familyStructure: '40% de familias monoparentales o a cargo de abuelos. Tutoría promedio con secundaria incompleta.',
-    mainActivities: 'Comercio informal, servicios locales y empleo técnico en la ZMG (Zona Metropolitana de Guadalajara).',
+    socioeconomicLevel: 'Periferia poniente de Morelia: fraccionamientos de vivienda de interés social con servicios básicos casi completos (INEGI 2010).',
+    familyStructure: 'Por confirmar con el diagnóstico de Trabajo Social (tutores, estructura familiar, escolaridad de padres).',
+    mainActivities: 'Por confirmar. Zona habitacional alejada ~15 km del centro: traslados largos en transporte público (la escuela está junto a la base de microbuses).',
     communityRiskFactors: [
-      'Presencia de pandillerismo focalizado e inseguridad en inmediaciones del plantel al horario de salida (13:40 hrs)',
-      'Interrupciones frecuentes en el suministro de agua potable municipal durante temporada de sequía',
-      'Desplazamiento prolongado de alumnos mediante transporte público con retardos a primera hora'
-    ]
+      'Zona considerada prioritaria para prevención del delito juvenil: en nov. 2026 se anunció un centro comunitario federal en Villa Magna/La Hacienda (programa México Imparable).',
+      'Baja conectividad en casa: solo ~13% de las viviendas de Villa Magna tenía internet en 2010.',
+      'Alta concentración de escuelas y población en edad escolar en pocas cuadras.',
+    ],
   },
   infrastructureAndResources: {
-    connectivity: 'Red WiFi institucional de 15 Mbps de uso exclusivo para Dirección y Trabajo Social. CERO internet para alumnos en aula.',
-    mobilePolicy: 'Prohibición estricta de teléfonos celulares y dispositivos inteligentes para alumnos durante el horario de clase (Acuerdo CTE #04/2024).',
-    availableEquipment: '1 proyector Epson portátil en Dirección Escolar (requiere reserva presencial en bitácora con 48 hrs de anticipación).',
-    primarySupports: 'Libreta de apuntes/trabajo de 100 hojas a mano, Libros de Texto Gratuitos (CONALITEG - Fase 6), papel bond, cartulinas recicladas y periódico impreso local.'
+    connectivity: 'Por confirmar en el plantel. En casa, la mayoría de las familias no tiene internet: planear actividades que no dependan de conexión.',
+    mobilePolicy: 'Por confirmar (acuerdos del CTE).',
+    availableEquipment: 'Registro SEP 2022-23: 9 aulas y 22 computadoras. Por confirmar estado actual.',
+    primarySupports: 'Libros de Texto Gratuitos (Fase 6), libreta y materiales de bajo costo. Talleres de tecnología: Contabilidad, Diseño, Confección del vestido e Informática.',
   },
   pemcPriorities: {
-    priority1_literacy: 'Comprensión Lectora: 48% del alumnado en diagnóstico inicial se ubica en nivel "Requiere Apoyo" en lectura inferencial y análisis crítico.',
-    priority2_coexistence: 'Cultura de Paz y Convivencia: Aplicación obligatoria de dinámicas de mediación pacífica de conflictos y cero tolerancia al acoso escolar (bullying).',
-    priority3_attendance: 'Puntualidad y Asistencia: Índice de retardo inicial a las 07:00 AM del 12% y ausentismo acumulado del 8.5% en días viernes.',
-    priority4_communityProjects: 'Vinculación Comunitaria: Desarrollo de proyectos de impacto directo en la colonia (huerto escolar de bajo consumo hídrico, reciclaje y brigadas de limpieza).'
-  }
+    priority1_literacy: 'Por definir con el diagnóstico del CTE (no hay resultados públicos de PLANEA/MEJOREDU para esta escuela).',
+    priority2_coexistence: 'Cultura de paz y prevención de violencia, en línea con la prioridad de la zona.',
+    priority3_attendance: 'Seguimiento de asistencia y puntualidad (traslados largos desde fraccionamientos).',
+    priority4_communityProjects: 'Vinculación con la comunidad de Villa Magna / La Hacienda y el nuevo centro comunitario.',
+  },
 };
 
 /**
@@ -85,7 +94,7 @@ export function build4ContextNEMPrompt(group, currentMonthData) {
       metodologia: 'Aprendizaje Basado en Proyectos Comunitarios (ABPC) y Evaluación Formativa'
     },
     context2_escuela: {
-      title: 'Contexto 2: Diagnóstico de la Sec. Técnica #45 (Zapopan)',
+      title: `Contexto 2: Diagnóstico de la ${SCHOOL_CONTEXT_ROBUST.institution.shortName} (Morelia)`,
       cct: SCHOOL_CONTEXT_ROBUST.institution.cct,
       restriccion: SCHOOL_CONTEXT_ROBUST.infrastructureAndResources.connectivity,
       soportePrimario: SCHOOL_CONTEXT_ROBUST.infrastructureAndResources.primarySupports,

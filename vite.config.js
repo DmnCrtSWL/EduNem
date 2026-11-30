@@ -12,8 +12,14 @@ export default defineConfig({
     }
   },
   define: {
+    // react-native-web (animaciones) usa `global`, que no existe en el navegador.
+    global: 'globalThis',
     __BUILD_DATE__: JSON.stringify(new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })),
     __BUILD_MSG__: JSON.stringify(process.env.GIT_MSG || 'Actualización menor')
+  },
+  optimizeDeps: {
+    // Igual que `define`, pero para las dependencias que Vite preempaqueta en desarrollo.
+    esbuildOptions: { define: { global: 'globalThis' } },
   },
   server: {
     // El backend corre aparte; así la app y la API comparten origen (cookies de sesión).

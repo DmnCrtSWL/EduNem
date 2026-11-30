@@ -4,6 +4,7 @@ import Login from '@/pages/Login'
 import Personal from '@/pages/Personal'
 import Matricula from '@/pages/Matricula'
 import Asignaturas from '@/pages/Asignaturas'
+import AlumnoPerfil from '@/pages/AlumnoPerfil'
 import { ClaseDetalle, Clases } from '@/pages/Clases'
 import { PageHeader, Panel, useData } from '@/components/app/shared'
 import {
@@ -57,10 +58,12 @@ function Layout({ usuario, onLogout }: { usuario: Usuario; onLogout: () => void 
   const path = useRoute()
   const seccion = '/' + (path.split('/')[1] ?? '')
   const claseId = path.match(/^\/clases\/(\d+)/)?.[1]
-  const actual = TODAS.find((i) => i.path === seccion) ?? TODAS[0]
+  const alumnoId = path.match(/^\/alumnos\/(\d+)/)?.[1]
+  const actual = TODAS.find((i) => i.path === (alumnoId ? '/matricula' : seccion)) ?? TODAS[0]
 
   let page: ReactNode
   if (claseId) page = <ClaseDetalle id={Number(claseId)} />
+  else if (alumnoId) page = <AlumnoPerfil id={Number(alumnoId)} />
   else if (seccion === '/personal') page = <Personal />
   else if (seccion === '/matricula') page = <Matricula />
   else if (seccion === '/clases') page = <Clases />
@@ -92,7 +95,7 @@ function Layout({ usuario, onLogout }: { usuario: Usuario; onLogout: () => void 
                 <SidebarMenu>
                   {s.items.map(({ path: p, label, icon: Icon }) => (
                     <SidebarMenuItem key={p}>
-                      <SidebarMenuButton isActive={seccion === p} tooltip={label} onClick={() => navigate(p)}>
+                      <SidebarMenuButton isActive={seccion === p || (!!alumnoId && p === '/matricula')} tooltip={label} onClick={() => navigate(p)}>
                         <Icon /> <span>{label}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -141,12 +144,16 @@ function Layout({ usuario, onLogout }: { usuario: Usuario; onLogout: () => void 
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem>
-                {claseId ? <BreadcrumbLink className="cursor-pointer" onClick={() => navigate(actual.path)}>{actual.label}</BreadcrumbLink>
+                {claseId || alumnoId ? <BreadcrumbLink className="cursor-pointer" onClick={() => navigate(actual.path)}>{actual.label}</BreadcrumbLink>
                   : <BreadcrumbPage>{actual.label}</BreadcrumbPage>}
               </BreadcrumbItem>
               {claseId && (<>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem><BreadcrumbPage><NombreClase id={Number(claseId)} /></BreadcrumbPage></BreadcrumbItem>
+              </>)}
+              {alumnoId && (<>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem><BreadcrumbPage>Perfil del alumno</BreadcrumbPage></BreadcrumbItem>
               </>)}
             </BreadcrumbList>
           </Breadcrumb>

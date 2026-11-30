@@ -200,7 +200,7 @@ export default function LessonPlanViewer({ group, monthlyPlans, onUpdateMonthlyP
       [group.id]: {
         ...prev[group.id],
         stage: 'approved',
-        directorFeedback: `Aprobado por Dirección #45: Plan validado con el lema «${currentMonthData.teacherMotto}». Excelente articulación de clases sin internet.`
+        directorFeedback: `Aprobado por Dirección de la EST 150: Plan validado con el lema «${currentMonthData.teacherMotto}». Excelente articulación de clases sin internet.`
       }
     }));
     if (onApprove) onApprove(group.id);

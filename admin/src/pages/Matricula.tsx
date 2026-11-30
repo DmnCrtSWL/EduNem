@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ConfirmDelete, Empty, NombreFields, PageHeader, Panel, nombreVacio, useData } from '@/components/app/shared'
+import { navigate } from '@/lib/router'
 import { api, get, nombreCompleto, type Alumno, type Grupo, type Nombre, type Resumen } from '@/lib/api'
 
 const ESTATUS: Record<Alumno['estatus'], string> = { activo: 'Activo', baja: 'Baja', egresado: 'Egresado' }
@@ -87,7 +88,7 @@ export default function Matricula() {
             </TableHeader>
             <TableBody>
               {alumnos?.map((a) => (
-                <TableRow key={a.id} className="cursor-pointer" onClick={() => setEditando(a)}>
+                <TableRow key={a.id} className="cursor-pointer" onClick={() => navigate(`/alumnos/${a.id}`)}>
                   <TableCell className="py-3 pl-6 font-mono text-[13px] text-muted-foreground tabular-nums">{a.matricula}</TableCell>
                   <TableCell className="font-medium">{a.apellido_paterno}</TableCell>
                   <TableCell>{a.apellido_materno}</TableCell>

@@ -156,3 +156,73 @@ END $$;
 
 -- Acceso al admin otorgado a una persona aunque no sea Dirección/Subdirección.
 ALTER TABLE personal ADD COLUMN IF NOT EXISTS acceso_admin boolean NOT NULL DEFAULT false;
+
+-- ─── Perfil del alumno ──────────────────────────────────────────────
+-- Ficha: datos estables que captura Trabajo Social. Uno por alumno; sigue
+-- a la matrícula durante toda la secundaria.
+CREATE TABLE IF NOT EXISTS alumno_fichas (
+  alumno_id          integer PRIMARY KEY REFERENCES alumnos(id) ON DELETE CASCADE,
+  -- Datos personales
+  curp               text NOT NULL DEFAULT '',
+  fecha_nacimiento   date,
+  sexo               text NOT NULL DEFAULT '' CHECK (sexo IN ('', 'F', 'M', 'X')),
+  domicilio          text NOT NULL DEFAULT '',
+  colonia            text NOT NULL DEFAULT '',
+  codigo_postal      text NOT NULL DEFAULT '',
+  taller             text NOT NULL DEFAULT '',
+  -- Salud
+  tipo_sangre        text NOT NULL DEFAULT '',
+  alergias           text NOT NULL DEFAULT '',
+  enfermedades       text NOT NULL DEFAULT '',
+  medicamentos       text NOT NULL DEFAULT '',
+  discapacidad_bap   text NOT NULL DEFAULT '',   -- discapacidad / barreras para el aprendizaje
+  servicio_medico    text NOT NULL DEFAULT '',   -- IMSS, ISSSTE, IMSS-Bienestar…
+  nss                text NOT NULL DEFAULT '',
+  alerta_docentes    text NOT NULL DEFAULT '',   -- lo que sí deben saber los docentes
+  -- Entorno familiar
+  vive_con           text NOT NULL DEFAULT '',
+  situacion_familiar text NOT NULL DEFAULT '',
+  num_hermanos       smallint,
+  internet_en_casa   boolean,
+  computadora        boolean,
+  trabaja            boolean,
+  beca               text NOT NULL DEFAULT '',
+  -- Trabajo Social
+  observaciones_ts   text NOT NULL DEFAULT '',
+  actualizado_por    integer REFERENCES usuarios(id) ON DELETE SET NULL,
+  actualizado_en     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS alumno_tutores (
+  id                   serial PRIMARY KEY,
+  alumno_id            integer NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE,
+  nombre               text NOT NULL,
+  parentesco           text NOT NULL DEFAULT '',
+  telefono             text NOT NULL DEFAULT '',
+  telefono_alt         text NOT NULL DEFAULT '',
+  correo               text NOT NULL DEFAULT '',
+  ocupacion            text NOT NULL DEFAULT '',
+  vive_con_alumno      boolean NOT NULL DEFAULT true,
+  autorizado_recoger   boolean NOT NULL DEFAULT true,
+  contacto_emergencia  boolean NOT NULL DEFAULT false,
+  orden                smallint NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS alumno_tutores_alumno_idx ON alumno_tutores (alumno_id);
+
+-- Bitácora: todo lo que pasa con el alumno (registros de docentes desde la app
+-- y seguimiento de Trabajo Social). Solo se agregan eventos; no se editan.
+CREATE TABLE IF NOT EXISTS alumno_eventos (
+  id             bigserial PRIMARY KEY,
+  alumno_id      integer NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE,
+  tipo           text NOT NULL,      -- asistencia, reaccion, nota, tarea, sos, evaluacion,
+                                     -- calificacion_periodo, seguimiento_ts
+  datos          jsonb NOT NULL DEFAULT '{}',
+  fecha          date NOT NULL,      -- día escolar (hora de CDMX)
+  personal_id    integer REFERENCES personal(id) ON DELETE SET NULL,
+  usuario_id     integer REFERENCES usuarios(id) ON DELETE SET NULL,
+  asignacion_id  integer REFERENCES asignaciones(id) ON DELETE SET NULL,
+  grupo_id       integer REFERENCES grupos(id) ON DELETE SET NULL,
+  cliente_id     text UNIQUE,        -- id generado en el teléfono: evita duplicados al reenviar
+  creado_en      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS alumno_eventos_alumno_idx ON alumno_eventos (alumno_id, creado_en DESC);

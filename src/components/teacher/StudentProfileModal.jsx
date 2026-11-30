@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, Modal, StyleSheet, LayoutAnimation, Animated, Dimensions, Platform } from 'react-native';
 import Icon from '../ui/Icon';
+import ExpedienteAlumno from './ExpedienteAlumno';
 import { theme } from '../../theme/tokens';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -61,6 +62,7 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
       handleClose();
       onUpdateStudent(student.id, {
         sosReported: true,
+        sosMotivo: confirmSOS.label,
         status: 'exception'
       });
     }
@@ -150,7 +152,7 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
               onPress={() => handleTabChange('expediente')}
               style={[styles.tabItem, activeTab === 'expediente' && styles.tabItemActive]}
             >
-              <Text style={[styles.tabText, activeTab === 'expediente' && styles.tabTextActive]}>Expediente 360°</Text>
+              <Text style={[styles.tabText, activeTab === 'expediente' && styles.tabTextActive]}>Expediente</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => handleTabChange('evaluacion')}
@@ -326,55 +328,7 @@ export default function StudentProfileModal({ student, group, monthlyPlans, onCl
 
             {/* TAB 2: EXPEDIENTE 360 */}
             {activeTab === 'expediente' && (
-              <View style={{ paddingBottom: 16 }}>
-                <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
-                  <View style={[styles.statCard, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}>
-                    <Text style={styles.statLabel}>Promedio SEP</Text>
-                    <Text style={[styles.statVal, { color: theme.colors.primary }]}>{student.historicalAverages.grade}</Text>
-                  </View>
-                  <View style={[styles.statCard, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}>
-                    <Text style={styles.statLabel}>Asistencia</Text>
-                    <Text style={[styles.statVal, { color: theme.colors.ok }]}>{student.historicalAverages.attendance}%</Text>
-                  </View>
-                </View>
-
-                {student.socialNote && !student.socialNote.includes('Ninguna') && (
-                  <View style={[
-                    styles.socialNoteBox,
-                    {
-                      backgroundColor: theme.isDark ? '#1e3a8a33' : theme.colors.bgInfo,
-                      borderColor: theme.isDark ? '#1e40af' : theme.colors.borderInfo
-                    }
-                  ]}>
-                    <Icon name="users" size={18} color={theme.isDark ? '#60a5fa' : theme.colors.info} style={{ marginTop: 2 }} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.socialNoteTitle, { color: theme.isDark ? '#60a5fa' : theme.colors.info }]}>Nota de Trabajo Social:</Text>
-                      <Text style={[styles.socialNoteText, { color: theme.isDark ? '#93c5fd' : theme.colors.info }]}>{student.socialNote}</Text>
-                    </View>
-                  </View>
-                )}
-
-                <Text style={styles.commentsHeading}>Comentarios de otros docentes</Text>
-                <View style={{ gap: 10 }}>
-                  {student.comments && student.comments.length > 0 ? (
-                    student.comments.map((comment, i) => (
-                      <View key={i} style={[styles.commentBox, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}>
-                        <View style={styles.rowBetween}>
-                          <Text style={{ fontWeight: '700', color: theme.colors.textMain }}>{comment.author}</Text>
-                          <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{comment.date}</Text>
-                        </View>
-                        <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginTop: 4, lineHeight: 18 }}>"{comment.text}"</Text>
-                      </View>
-                    ))
-                  ) : (
-                    <View style={[styles.emptyCommentsBox, { borderColor: theme.colors.borderLight }]}>
-                      <Text style={styles.emptyCommentsText}>
-                        No hay comentarios recientes de otros docentes.
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </View>
+              <ExpedienteAlumno alumnoId={student.alumnoId} />
             )}
 
             {/* TAB 3: EVALUACIÓN */}

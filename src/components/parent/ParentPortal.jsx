@@ -17,7 +17,7 @@ export default function ParentPortal({ student, visibility }) {
           <Text style={{ fontSize: 40, marginBottom: 12 }}>🇲🇽</Text>
           <Text style={styles.loginTitle}>Portal Padres de Familia</Text>
           <Text style={styles.loginSub}>
-            Secundaria Técnica #45 • Consulta en Línea SEP
+            Secundaria Técnica No. 150 • Consulta en Línea SEP
           </Text>
           <TextInput
             value="tutor.mateo@gmail.com"
@@ -53,7 +53,7 @@ export default function ParentPortal({ student, visibility }) {
               Expediente Escolar: {student.name}
             </Text>
             <Text style={styles.bannerSub}>
-              Secundaria Técnica #45 • Ciclo SEP 2026-2027
+              Secundaria Técnica No. 150 • Ciclo SEP 2026-2027
             </Text>
           </View>
         </View>

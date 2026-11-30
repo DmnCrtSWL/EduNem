@@ -105,3 +105,76 @@ export async function cargarClases(usuario, guardados) {
     };
   });
 }
+
+// ─── Bitácora del alumno ───────────────────────────────────────────
+// Cada registro del docente se guarda como evento en el perfil del alumno.
+// Se encolan en el teléfono y se envían en lote; si no hay red, se reintenta.
+const COLA = 'edunem_bitacora_pendiente';
+const leerCola = () => { try { return JSON.parse(localStorage.getItem(COLA) || '[]'); } catch { return []; } };
+const guardarCola = (c) => { try { localStorage.setItem(COLA, JSON.stringify(c)); } catch { /* sin almacenamiento */ } };
+const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+// Traduce los cambios que hace la app sobre un alumno a eventos de la bitácora.
+export function eventosDesdeCambios(cambios, previo = {}) {
+  const ev = [];
+  if ('attendance' in cambios && cambios.attendance !== previo.attendance) {
+    ev.push({ tipo: 'asistencia', datos: { valor: cambios.attendance } });
+  }
+  if ('homework' in cambios && cambios.homework !== previo.homework) {
+    ev.push({ tipo: 'tarea', datos: { valor: cambios.homework } });
+  }
+  const reaccion = ['mood', 'performance', 'reaction'].some((k) => k in cambios && cambios[k] !== previo[k]);
+  if (reaccion && (cambios.reaction || (cambios.mood && cambios.mood !== 'normal') || (cambios.performance && cambios.performance !== 'normal'))) {
+    ev.push({ tipo: 'reaccion', datos: { mood: cambios.mood, performance: cambios.performance, reaction: cambios.reaction } });
+  }
+  if (typeof cambios.teacherNote === 'string' && cambios.teacherNote.trim() && cambios.teacherNote.trim() !== (previo.teacherNote || '').trim()) {
+    ev.push({ tipo: 'nota', datos: { texto: cambios.teacherNote.trim() } });
+  }
+  if (cambios.sosReported) ev.push({ tipo: 'sos', datos: { motivo: cambios.sosMotivo || '' } });
+  if (('gradeRubric' in cambios || 'gradeNumber' in cambios) && (cambios.gradeRubric || cambios.gradeNumber)) {
+    ev.push({ tipo: 'evaluacion', datos: { rubrica: cambios.gradeRubric, calificacion: cambios.gradeNumber } });
+  }
+  if ('finalPeriodGrade' in cambios && cambios.finalPeriodGrade !== undefined && cambios.finalPeriodGrade !== '') {
+    ev.push({ tipo: 'calificacion_periodo', datos: { calificacion: cambios.finalPeriodGrade, comentario: cambios.finalPeriodComment } });
+  }
+  return ev;
+}
+
+export function registrarEventos(eventos, { alumnoId, asignacionId }) {
+  if (!eventos.length || !alumnoId || !asignacionId) return;
+  const cola = leerCola();
+  for (const e of eventos) {
+    cola.push({ ...e, cliente_id: nuevoId(), alumno_id: alumnoId, asignacion_id: asignacionId, fecha: hoy() });
+  }
+  guardarCola(cola);
+  enviarBitacora();
+}
+
+let enviando = false;
+export async function enviarBitacora() {
+  const cola = leerCola();
+  if (enviando || !cola.length || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+  enviando = true;
+  try {
+    const lote = cola.slice(0, 200);
+    const r = await pedir('POST', '/api/app/eventos', { eventos: lote });
+    // Aceptados y rechazados (alumno ya no está en tus clases) salen de la cola.
+    const listos = new Set([...(r.aceptados || []), ...(r.rechazados || [])]);
+    guardarCola(leerCola().filter((e) => !listos.has(e.cliente_id)));
+  } catch {
+    // Sin red o sin sesión: se queda en la cola y se reintenta después.
+  } finally {
+    enviando = false;
+  }
+}
+
+export function iniciarEnvioBitacora() {
+  enviarBitacora();
+  const t = setInterval(enviarBitacora, 30000);
+  window.addEventListener('online', enviarBitacora);
+  return () => { clearInterval(t); window.removeEventListener('online', enviarBitacora); };
+}
+
+// Perfil del alumno visible para el docente (tutores, alertas, su bitácora).
+export const perfilAlumno = (alumnoId) => pedir('GET', `/api/app/alumnos/${alumnoId}/perfil`);

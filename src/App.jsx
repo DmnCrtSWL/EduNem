@@ -24,7 +24,7 @@ import ParentPortal from './components/parent/ParentPortal';
 import TeacherSchedule from './components/teacher/TeacherSchedule';
 import Icon from './components/ui/Icon';
 import { detectActiveGroupByTime } from './data/mockGroups';
-import { cargarClases, cerrarSesion, sesionActual } from './lib/sesion';
+import { cargarClases, cerrarSesion, eventosDesdeCambios, iniciarEnvioBitacora, registrarEventos, sesionActual } from './lib/sesion';
 import { mockAIPlans, defaultMonthlyData } from './data/mockAIPlans';
 import { fetchGroups, fetchMonthlyPlans, saveGroups, saveMonthlyPlans } from './lib/db';
 import LessonPlanViewer from './components/teacher/LessonPlanViewer';
@@ -91,6 +91,9 @@ function AppContent() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Envía la bitácora pendiente mientras haya sesión.
+  useEffect(() => (currentUser ? iniciarEnvioBitacora() : undefined), [currentUser]);
 
   // Al iniciar sesión: clases del admin + lo que el docente ya había guardado.
   useEffect(() => {
@@ -191,6 +194,11 @@ function AppContent() {
   };
 
   const handleUpdateStudent = (studentId, updates) => {
+    // Bitácora del alumno: cada cambio relevante queda como evento en su perfil.
+    const previo = currentGroup?.students.find((s) => s.id === studentId);
+    const asignacionId = Number(String(currentGroup?.id || '').replace('asig-', ''));
+    registrarEventos(eventosDesdeCambios(updates, previo), { alumnoId: previo?.alumnoId, asignacionId });
+
     setGroups(prev => {
       const next = prev.map(g => {
         return {
@@ -239,8 +247,9 @@ function AppContent() {
     setSosAction(action);
   };
 
-  const handleConfirmSOS = (student) => {
-    handleUpdateStudent(student.id, { sosReported: true });
+  const handleConfirmSOS = (student, action, comment) => {
+    const motivo = [action?.label || action, comment].filter((x) => typeof x === 'string' && x.trim()).join(' · ');
+    handleUpdateStudent(student.id, { sosReported: true, sosMotivo: motivo });
     setSelectedStudentForSOS(null);
     setSosAction(null);
     showToast(`🚨 Alerta enviada a Prefectura y Dirección por alumno #${student.listNumber}`);

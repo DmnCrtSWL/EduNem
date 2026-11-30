@@ -1,18 +1,18 @@
 export const mockCurriculum = {
   schoolContext: {
-    name: 'Secundaria Técnica #45 "Vicente Guerrero"',
+    name: 'Escuela Secundaria Técnica No. 150 (Morelia)',
     state: 'Michoacán',
-    modality: 'Técnica - Turno Vespertino',
-    socioeconomicProfile: 'Semi-urbano con zona agrícola / comercial cercana. Vulnerabilidad económica media.',
+    modality: 'Técnica - Turno Matutino',
+    socioeconomicProfile: 'Periferia poniente de Morelia (Villa Magna / La Hacienda): vivienda de interés social, escuela prioritaria, baja conectividad en casa.',
     technologicalResources: {
-      classrooms: 'Pizarrón blanco clásico y proyector en 40% de las aulas. Sin conexión Wi-Fi para alumnos.',
-      computerLab: 'Laboratorio de informática con 20 equipos de cómputo básicos (sin acceso a internet de alta velocidad).',
-      studentDevices: 'Aproximadamente 65% de los alumnos cuentan con teléfono celular, pero sin paquete de datos en horario escolar.'
+      classrooms: 'Por confirmar en el plantel.',
+      computerLab: 'Registro SEP 2022-23: 22 computadoras; taller de Informática en 3°.',
+      studentDevices: 'Por confirmar con el diagnóstico de Trabajo Social.'
     },
     educationalPriorities: [
-      'Reforzamiento del pensamiento lógico-matemático (Rezago post-pandemia detectado en 1° y 2°).',
+      'Prioridades académicas por definir con el diagnóstico del CTE.',
       'Fomento de la lectura resolutiva y comprensión de textos en todas las asignaturas.',
-      'Prevención de deserción escolar en el turno vespertino y seguimiento conductual con Trabajo Social.'
+      'Prevención de violencia y seguimiento con Trabajo Social (zona prioritaria de prevención juvenil).'
     ]
   },
   camposFormativos: [

@@ -9,6 +9,7 @@ const { default: adminRoutes } = await import('./routes/admin.js');
 const { default: authRoutes } = await import('./routes/auth.js');
 const { requireAdmin, requireDocente, crearCuentaInicial } = await import('./lib/auth.js');
 const { default: appRoutes } = await import('./routes/app.js');
+const { default: perfilRoutes } = await import('./routes/perfil.js');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -36,6 +37,7 @@ app.use('/api/app', requireDocente, appRoutes);
 // y cada docente tiene su propio espacio.
 app.use('/api/data', requireDocente);
 const claveDocente = (req) => `docente:${req.usuario.personal_id}:${req.params.id}`;
+app.use('/api/admin', requireAdmin, perfilRoutes);
 app.use('/api/admin', requireAdmin, adminRoutes);
 
 // Endpoints

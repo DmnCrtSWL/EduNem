@@ -278,14 +278,14 @@ export function ClaseDetalle({ id }: { id: number }) {
                 </TableHeader>
                 <TableBody>
                   {g.alumnos.map((a) => (
-                    <TableRow key={a.id} className="group">
+                    <TableRow key={a.id} className="group cursor-pointer" onClick={() => navigate(`/alumnos/${a.id}`)}>
                       <TableCell className="py-3.5 pl-6 text-muted-foreground tabular-nums">{a.numero_lista}</TableCell>
                       <TableCell className="font-mono text-[13px] text-muted-foreground tabular-nums">{a.matricula}</TableCell>
                       <TableCell className="font-medium">{a.apellido_paterno}</TableCell>
                       <TableCell>{a.apellido_materno}</TableCell>
                       <TableCell>{a.nombres}</TableCell>
                       <TableCell className="pr-6">
-                        <Button variant="ghost" size="icon-sm" className="opacity-0 group-hover:opacity-100" aria-label="Quitar del grupo" onClick={() => setQuitando(a)}><X /></Button>
+                        <Button variant="ghost" size="icon-sm" className="opacity-0 group-hover:opacity-100" aria-label="Quitar del grupo" onClick={(e) => { e.stopPropagation(); setQuitando(a) }}><X /></Button>
                       </TableCell>
                     </TableRow>
                   ))}

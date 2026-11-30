@@ -6,7 +6,7 @@ const scrypt = promisify(crypto.scrypt);
 const COOKIES = { admin: 'edunem_admin', app: 'edunem_app' };
 const DURACION_MS = 12 * 60 * 60 * 1000; // 12 horas
 // Roles que pueden entrar al admin además de las cuentas es_admin.
-export const ROLES_ADMIN = ['direccion', 'subdireccion'];
+export const ROLES_ADMIN = ['direccion', 'subdireccion', 'trabajo_social'];
 
 const SECRET = process.env.SESSION_SECRET || '';
 if (SECRET.length < 32) {

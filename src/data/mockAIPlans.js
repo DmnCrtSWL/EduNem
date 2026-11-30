@@ -66,7 +66,7 @@ export const defaultMonthlyData = {
  day: 'Viernes 07 de Agosto 2026 (Sesión 3 - 50 min)',
  title: '️ Mini-Debate en Equipos de 4',
  start: 'Organización de bancas en semicírculo y explicación de reglas de debate respetuoso (10 min)',
- main: 'Debate oral argumentando a favor o en contra del reciclaje obligatorio en el plantel #45 (30 min)',
+ main: 'Debate oral argumentando a favor o en contra del reciclaje obligatorio en el plantel (30 min)',
  end: 'Votación comunitaria de conclusiones y firma del diario docente (10 min)'
  }
  ]
@@ -95,7 +95,7 @@ export const defaultMonthlyData = {
  day: 'Viernes 14 de Agosto 2026 (Sesión 6 - 50 min)',
  title: ' El Cierre y Llamado a la Acción',
  start: 'Lectura en voz alta de ejemplos de conclusiones impactantes (10 min)',
- main: 'Redacción del párrafo de conclusión y propuesta de mejora para el plantel #45 (30 min)',
+ main: 'Redacción del párrafo de conclusión y propuesta de mejora para el plantel (30 min)',
  end: 'Entrega del primer borrador en cuaderno para evaluación formativa (10 min)'
  }
  ]
@@ -168,7 +168,7 @@ export const defaultMonthlyData = {
  teacherMotto: 'Conectar las matemáticas con la vida cotidiana y la economía de la comunidad',
  monthObjective: 'Dominar operaciones con fracciones, porcentajes y geometría utilizando precios y medidas reales de la agricultura local.',
  classFocus: 'Simuladores prácticos de comercio, tianguis escolar y retos colaborativos en el pizarrón',
- directorFeedback: ' Aprobado por Dirección #45: Excelente aplicación práctica con precios del mercado local. Las matemáticas financieras en casa fortalecen la comunidad.',
+ directorFeedback: ' Aprobado por Dirección de la EST 150: Excelente aplicación práctica con precios del mercado local. Las matemáticas financieras en casa fortalecen la comunidad.',
  weeks: [
  {
  id: 1,
@@ -268,7 +268,7 @@ export const defaultMonthlyData = {
  teacherMotto: 'La paz se construye día a día en la escuela con respeto y empatía',
  monthObjective: 'Establecer normas democráticas de convivencia y resolución de conflictos dentro del grupo 1°C.',
  classFocus: 'Mediación de conflictos, debates éticos y círculos de diálogo comunitarios',
- directorFeedback: 'Pendiente de revisión por Dirección del Plantel #45.',
+ directorFeedback: 'Pendiente de revisión por Dirección del la EST 150.',
  weeks: [
  {
  id: 1,
