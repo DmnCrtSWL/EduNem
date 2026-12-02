@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { pool } from '../db/index.js';
+import evaluacionRoutes, { aplicarASesion } from './evaluacion.js';
 import { TIPOS_EVENTO, eventosAlumno, limpiarDatos, resumenAlumno } from '../lib/perfil.js';
 
 // API de la app de docentes. Todas las rutas requieren sesión de Docente.
@@ -17,7 +18,12 @@ r.get('/clases', async (req, res, next) => {
                    ORDER BY h.dia, h.inicio)
                    FROM horarios h WHERE h.asignacion_id = s.id), '[]') AS horario,
          COALESCE((SELECT json_agg(json_build_object('id', a.id, 'matricula', a.matricula,
-                     'apellido_paterno', a.apellido_paterno, 'apellido_materno', a.apellido_materno, 'nombres', a.nombres)
+                     'apellido_paterno', a.apellido_paterno, 'apellido_materno', a.apellido_materno, 'nombres', a.nombres,
+                     -- Participaciones acumuladas en esta clase, sin contar hoy (hoy lo lleva la app).
+                     'participaciones', (SELECT COALESCE(sum(sa.participaciones), 0)::int
+                        FROM sesiones_clase sc JOIN sesion_alumnos sa ON sa.sesion_id = sc.id
+                        WHERE sc.asignacion_id = s.id AND sa.alumno_id = a.id
+                          AND sc.fecha < (now() AT TIME ZONE 'America/Mexico_City')::date))
                    ORDER BY a.apellido_paterno, a.apellido_materno, a.nombres)
                    FROM inscripciones i JOIN alumnos a ON a.id = i.alumno_id
                    WHERE i.grupo_id = g.id AND a.estatus = 'activo'), '[]') AS alumnos
@@ -60,6 +66,7 @@ r.post('/eventos', async (req, res, next) => {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (cliente_id) DO NOTHING`,
         [Number(e.alumno_id), e.tipo, limpiarDatos(e.tipo, e.datos), e.fecha, personalId, req.usuario.id,
           Number(e.asignacion_id), ok.get(clave), e.cliente_id.slice(0, 80)]);
+      await aplicarASesion(e, personalId);
       aceptados.push(e.cliente_id);
     }
     res.json({ aceptados, rechazados });
@@ -88,5 +95,8 @@ r.get('/alumnos/:id/perfil', async (req, res, next) => {
     res.json({ ficha: ficha.rows[0] ?? null, tutores: tutores.rows, eventos, resumen });
   } catch (err) { next(err); }
 });
+
+// Evaluación continua: clases impartidas, actividades, ponderaciones y reporte.
+r.use(evaluacionRoutes);
 
 export default r;

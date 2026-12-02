@@ -47,6 +47,7 @@ const alumnoBase = (a, i) => ({
   id: `al-${a.id}`,
   alumnoId: a.id,
   matricula: a.matricula,
+  participacionesPrevias: a.participaciones || 0,
   name: `${titleCase(`${a.apellido_paterno} ${a.apellido_materno}`.trim())}, ${titleCase(a.nombres)}`,
   listNumber: i + 1,
   avatar: '🎓',
@@ -63,7 +64,7 @@ const alumnoBase = (a, i) => ({
 });
 
 // Campos fijos que siempre vienen del admin; el resto (historial, notas…) se conserva de lo guardado.
-const FIJOS = new Set(['id', 'alumnoId', 'matricula', 'name', 'listNumber']);
+const FIJOS = new Set(['id', 'alumnoId', 'matricula', 'name', 'listNumber', 'participacionesPrevias']);
 
 /**
  * Clases del docente en el formato de grupo de la app. `guardados` son los
@@ -120,6 +121,9 @@ export function eventosDesdeCambios(cambios, previo = {}) {
   const ev = [];
   if ('attendance' in cambios && cambios.attendance !== previo.attendance) {
     ev.push({ tipo: 'asistencia', datos: { valor: cambios.attendance } });
+  }
+  if ('participations' in cambios && cambios.participations !== (previo.participations || 0)) {
+    ev.push({ tipo: 'participacion', datos: { valor: cambios.participations } });
   }
   if ('homework' in cambios && cambios.homework !== previo.homework) {
     ev.push({ tipo: 'tarea', datos: { valor: cambios.homework } });
@@ -178,3 +182,26 @@ export function iniciarEnvioBitacora() {
 
 // Perfil del alumno visible para el docente (tutores, alertas, su bitácora).
 export const perfilAlumno = (alumnoId) => pedir('GET', `/api/app/alumnos/${alumnoId}/perfil`);
+
+// ─── Evaluación continua (requiere conexión) ───────────────────────
+export const evaluacionApi = {
+  sesiones: (asig) => pedir('GET', `/api/app/asignaciones/${asig}/sesiones`),
+  abrirSesion: (asig, fecha) => pedir('POST', `/api/app/asignaciones/${asig}/sesiones`, fecha ? { fecha } : {}),
+  sesion: (id) => pedir('GET', `/api/app/sesiones/${id}`),
+  guardarSesion: (id, datos) => pedir('PUT', `/api/app/sesiones/${id}`, datos),
+  alumnoSesion: (id, alumnoId, datos) => pedir('PUT', `/api/app/sesiones/${id}/alumnos/${alumnoId}`, datos),
+  actividades: (asig) => pedir('GET', `/api/app/asignaciones/${asig}/actividades`),
+  crearActividad: (asig, datos) => pedir('POST', `/api/app/asignaciones/${asig}/actividades`, datos),
+  actividad: (id) => pedir('GET', `/api/app/actividades/${id}`),
+  editarActividad: (id, datos) => pedir('PUT', `/api/app/actividades/${id}`, datos),
+  borrarActividad: (id) => pedir('DELETE', `/api/app/actividades/${id}`),
+  guardarResultados: (id, resultados) => pedir('PUT', `/api/app/actividades/${id}/resultados`, { resultados }),
+  ponderaciones: (asig) => pedir('GET', `/api/app/asignaciones/${asig}/ponderaciones`),
+  guardarPonderaciones: (asig, p) => pedir('PUT', `/api/app/asignaciones/${asig}/ponderaciones`, p),
+  evaluacion: (asig, { periodo, alumno } = {}) => {
+    const q = new URLSearchParams();
+    if (periodo) q.set('periodo', periodo);
+    if (alumno) q.set('alumno', alumno);
+    return pedir('GET', `/api/app/asignaciones/${asig}/evaluacion?${q}`);
+  },
+};

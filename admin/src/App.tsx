@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BookOpen, ChevronsUpDown, GraduationCap, LayoutGrid, LogOut, School, Users } from 'lucide-react'
+import { BookOpen, CalendarRange, ChevronsUpDown, GraduationCap, LayoutGrid, LogOut, School, Users } from 'lucide-react'
 import Login from '@/pages/Login'
 import Personal from '@/pages/Personal'
 import Matricula from '@/pages/Matricula'
 import Asignaturas from '@/pages/Asignaturas'
+import Periodos from '@/pages/Periodos'
 import AlumnoPerfil from '@/pages/AlumnoPerfil'
 import { ClaseDetalle, Clases } from '@/pages/Clases'
 import { PageHeader, Panel, useData } from '@/components/app/shared'
@@ -34,6 +35,7 @@ const SECCIONES = [
       { path: '/matricula', label: 'Matrícula', icon: GraduationCap },
       { path: '/clases', label: 'Clases', icon: School },
       { path: '/asignaturas', label: 'Asignaturas', icon: BookOpen },
+      { path: '/periodos', label: 'Periodos', icon: CalendarRange },
     ],
   },
 ]
@@ -68,6 +70,7 @@ function Layout({ usuario, onLogout }: { usuario: Usuario; onLogout: () => void 
   else if (seccion === '/matricula') page = <Matricula />
   else if (seccion === '/clases') page = <Clases />
   else if (seccion === '/asignaturas') page = <Asignaturas />
+  else if (seccion === '/periodos') page = <Periodos />
   else page = <Inicio />
 
   return (

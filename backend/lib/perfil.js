@@ -5,6 +5,7 @@ export const TIPOS_EVENTO = {
   asistencia: ['valor'],                          // present | absent | late
   reaccion: ['mood', 'performance', 'reaction'],
   nota: ['texto'],
+  participacion: ['valor'],                      // total de participaciones del día
   tarea: ['valor'],                               // delivered | missing | none
   sos: ['motivo'],
   evaluacion: ['rubrica', 'calificacion'],

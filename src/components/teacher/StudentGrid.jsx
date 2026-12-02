@@ -30,7 +30,19 @@ function usePendingCount() {
   return count;
 }
 
-export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, group, isClassInSession = true, onStudentClick, onToggleAbsence, onRequestToggleAbsence, onToggleHomework }) {
+// Medalla relativa al grupo: quien más ha participado marca el oro.
+const MEDALLAS = {
+  oro: { color: '#b8860b', bg: '#fef3c7' },
+  plata: { color: '#64748b', bg: '#f1f5f9' },
+  bronce: { color: '#a0522d', bg: '#fdebd8' },
+};
+function medallaDe(total, max) {
+  if (!total || !max) return null;
+  const r = total / max;
+  return r >= 0.67 ? MEDALLAS.oro : r >= 0.34 ? MEDALLAS.plata : MEDALLAS.bronce;
+}
+
+export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, group, isClassInSession = true, onStudentClick, onToggleAbsence, onRequestToggleAbsence, onParticipate }) {
   const { theme } = useTheme();
   const pendingCount = usePendingCount();
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
@@ -70,6 +82,7 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
 
   if (!group) return null;
 
+  const maxParticipaciones = Math.max(0, ...group.students.map((x) => (x.participacionesPrevias || 0) + (x.participations || 0)));
   const presentCount = group.students.filter(s => s.attendance === 'present').length;
 
   const getInitials = (name) => {
@@ -248,34 +261,38 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
               </View>
 
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                {/* Homework Action Button */}
-                <TouchableOpacity
-                  disabled={!isClassInSession}
-                  onPress={(e) => {
-                    if (!isClassInSession) return;
-                    if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
-                    const currentHw = s.homework || 'none';
-                    const nextHw = currentHw === 'none' ? 'delivered' : currentHw === 'delivered' ? 'missing' : 'none';
-                    if (onToggleHomework) onToggleHomework(s.id, nextHw);
-                  }}
-                  style={[
-                    styles.actionButton,
-                    { width: 32, height: 32, borderRadius: 10 }, // Slightly smaller for homework
-                    !isClassInSession
-                      ? { backgroundColor: theme.colors.bgMobile, borderColor: theme.colors.borderLight, borderWidth: 1, opacity: 0.5 }
-                      : (!s.homework || s.homework === 'none')
-                        ? { backgroundColor: theme.colors.bgApp, borderColor: theme.colors.borderLight, borderWidth: 1 }
-                        : s.homework === 'delivered'
-                          ? { backgroundColor: theme.colors.bgOk, borderColor: theme.colors.ok, borderWidth: 1 }
-                          : { backgroundColor: theme.colors.bgDanger, borderColor: theme.colors.danger, borderWidth: 1 }
-                  ]}
-                >
-                  <Icon
-                    name={!isClassInSession ? 'lock' : (!s.homework || s.homework === 'none') ? 'file-text' : s.homework === 'delivered' ? 'check' : 'x'}
-                    size={14}
-                    color={!isClassInSession ? theme.colors.textMuted : (!s.homework || s.homework === 'none') ? theme.colors.textMuted : s.homework === 'delivered' ? theme.colors.ok : theme.colors.danger}
-                  />
-                </TouchableOpacity>
+                {/* Participación: toca para sumar, mantén presionado para quitar una */}
+                {(() => {
+                  const hoyN = s.participations || 0;
+                  const total = (s.participacionesPrevias || 0) + hoyN;
+                  const medalla = medallaDe(total, maxParticipaciones);
+                  const locked = !isClassInSession || isAbsent;
+                  return (
+                    <TouchableOpacity
+                      disabled={locked}
+                      onPress={(e) => {
+                        if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+                        onParticipate && onParticipate(s.id, hoyN + 1);
+                      }}
+                      onLongPress={() => hoyN > 0 && onParticipate && onParticipate(s.id, hoyN - 1)}
+                      accessibilityLabel={`Participaciones: ${total} (hoy ${hoyN})`}
+                      style={[
+                        styles.actionButton,
+                        { borderWidth: 1.5, opacity: locked ? 0.45 : 1 },
+                        medalla
+                          ? { backgroundColor: medalla.bg, borderColor: medalla.color }
+                          : { backgroundColor: theme.colors.bgApp, borderColor: theme.colors.borderLight },
+                      ]}
+                    >
+                      <Icon name="award" size={15} color={medalla ? medalla.color : theme.colors.textMuted} />
+                      {total > 0 && (
+                        <Text style={[styles.partCount, { color: medalla ? medalla.color : theme.colors.textMuted }]}>
+                          {total}{hoyN > 0 ? '•' : ''}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })()}
 
                 {/* Check / Absent Action Button */}
                 <TouchableOpacity
@@ -585,6 +602,13 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     color: '#64748b',
+  },
+  partCount: {
+    position: 'absolute',
+    bottom: 1,
+    right: 3,
+    fontSize: 9,
+    fontWeight: '800',
   },
   actionButton: {
     width: 36,

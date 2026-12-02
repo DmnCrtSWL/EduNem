@@ -1,0 +1,604 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import Icon from '../ui/Icon';
+import { useTheme } from '../../context/ThemeContext';
+import { evaluacionApi as api } from '../../lib/sesion';
+
+// Evaluación continua de la clase activa: reporte por alumno, actividades
+// (tareas, trabajos en clase, exámenes), clases impartidas y porcentajes.
+
+const TIPOS = {
+  tarea: { label: 'Tarea', plural: 'Tareas' },
+  trabajo: { label: 'Trabajo en clase', plural: 'Trabajos en clase' },
+  examen: { label: 'Examen', plural: 'Exámenes' },
+};
+const RUBROS = [
+  ['participacion', 'Participaciones'],
+  ['tarea', 'Tareas'],
+  ['trabajo', 'Trabajos en clase'],
+  ['examen', 'Exámenes'],
+];
+const SECCIONES = [
+  ['reporte', 'Reporte'],
+  ['actividades', 'Actividades'],
+  ['clases', 'Clases'],
+  ['porcentajes', 'Porcentajes'],
+];
+const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+const fechaCorta = (f) => {
+  const [y, m, d] = f.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' });
+};
+const titulo = (t) => t.toLowerCase().replace(/(^|[\s,])\S/g, (x) => x.toUpperCase());
+const nombreAlumno = (a) => titulo(`${a.apellido_paterno} ${a.apellido_materno || ''}`.trim() + `, ${a.nombres}`);
+const fmt = (n) => (n == null ? '—' : Number(n).toFixed(1));
+
+function useCarga(fn, deps) {
+  const [estado, setEstado] = useState({ datos: null, error: null, cargando: true });
+  const recargar = useCallback(() => {
+    setEstado((e) => ({ ...e, cargando: true, error: null }));
+    fn().then((datos) => setEstado({ datos, error: null, cargando: false }))
+      .catch((err) => setEstado({ datos: null, error: err.message || 'Sin conexión', cargando: false }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { recargar(); }, [recargar]);
+  return { ...estado, recargar };
+}
+
+export default function Evaluacion({ group, showToast }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const asig = Number(String(group?.id || '').replace('asig-', ''));
+  const [seccion, setSeccion] = useState('reporte');
+  const [detalle, setDetalle] = useState(null); // { tipo: 'alumno'|'actividad'|'sesion'|'nueva', id }
+
+  useEffect(() => { setDetalle(null); }, [asig]);
+
+  if (!group || !asig) {
+    return <Text style={[s.vacio, { color: c.textMuted }]}>Selecciona una clase.</Text>;
+  }
+
+  const comun = { asig, c, showToast, abrir: setDetalle };
+  let cuerpo;
+  if (detalle?.tipo === 'alumno') cuerpo = <DetalleAlumno {...comun} alumnoId={detalle.id} periodo={detalle.periodo} />;
+  else if (detalle?.tipo === 'actividad') cuerpo = <DetalleActividad {...comun} id={detalle.id} />;
+  else if (detalle?.tipo === 'nueva') cuerpo = <FormActividad {...comun} actividad={detalle.actividad} />;
+  else if (detalle?.tipo === 'sesion') cuerpo = <DetalleSesion {...comun} id={detalle.id} />;
+  else if (seccion === 'reporte') cuerpo = <Reporte {...comun} />;
+  else if (seccion === 'actividades') cuerpo = <Actividades {...comun} />;
+  else if (seccion === 'clases') cuerpo = <Clases {...comun} />;
+  else cuerpo = <Porcentajes {...comun} />;
+
+  return (
+    <View style={[s.contenedor, { backgroundColor: c.bgMobile }]}>
+      <View style={[s.encabezado, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+        <Text style={[s.titulo, { color: c.textMain }]} numberOfLines={1}>
+          {group.grade}{group.group} · {group.subject || group.name}
+        </Text>
+        {detalle ? (
+          <TouchableOpacity onPress={() => setDetalle(null)} style={s.volver}>
+            <Icon name="arrow-left" size={14} color={c.primary} />
+            <Text style={[s.volverTxt, { color: c.primary }]}>Volver</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={s.tabs}>
+            {SECCIONES.map(([k, label]) => (
+              <TouchableOpacity key={k} onPress={() => setSeccion(k)}
+                style={[s.tab, { borderColor: seccion === k ? c.primary : c.borderLight, backgroundColor: seccion === k ? c.primary : 'transparent' }]}>
+                <Text style={[s.tabTxt, { color: seccion === k ? '#fff' : c.textMuted }]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </View>
+      <ScrollView contentContainerStyle={s.cuerpo}>{cuerpo}</ScrollView>
+    </View>
+  );
+}
+
+function Estado({ carga, c }) {
+  if (carga.cargando) return <ActivityIndicator style={{ marginTop: 24 }} color={c.primary} />;
+  if (carga.error) {
+    return (
+      <View style={s.vacioBox}>
+        <Text style={[s.vacio, { color: c.danger }]}>{carga.error}</Text>
+        <Text style={[s.vacio, { color: c.textMuted }]}>La evaluación necesita conexión a internet.</Text>
+        <TouchableOpacity onPress={carga.recargar}><Text style={[s.link, { color: c.primary }]}>Reintentar</Text></TouchableOpacity>
+      </View>
+    );
+  }
+  return null;
+}
+
+function Boton({ c, label, onPress, icon, variante = 'primario', disabled }) {
+  const prim = variante === 'primario';
+  const peligro = variante === 'peligro';
+  return (
+    <TouchableOpacity disabled={disabled} onPress={onPress}
+      style={[s.boton, { opacity: disabled ? 0.5 : 1, backgroundColor: prim ? c.primary : 'transparent', borderColor: peligro ? c.danger : c.primary }]}>
+      {icon && <Icon name={icon} size={14} color={prim ? '#fff' : peligro ? c.danger : c.primary} />}
+      <Text style={[s.botonTxt, { color: prim ? '#fff' : peligro ? c.danger : c.primary }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+// ─── Reporte ────────────────────────────────────────────────────────
+function SelectorPeriodo({ periodos, valor, onChange, c }) {
+  if (!periodos?.length) return null;
+  return (
+    <View style={s.chips}>
+      {[{ id: null, nombre: 'Todo el ciclo' }, ...periodos].map((p) => (
+        <TouchableOpacity key={p.id ?? 'todo'} onPress={() => onChange(p.id)}
+          style={[s.chip, { borderColor: valor === p.id ? c.primary : c.borderLight, backgroundColor: valor === p.id ? c.bgApp : 'transparent' }]}>
+          <Text style={[s.chipTxt, { color: valor === p.id ? c.primary : c.textMuted }]}>{p.nombre}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
+function Reporte({ asig, c, abrir }) {
+  const [periodo, setPeriodo] = useState(undefined);
+  const carga = useCarga(() => api.evaluacion(asig, { periodo }), [asig, periodo]);
+  const d = carga.datos;
+  // Al cargar por primera vez, muestra el periodo en curso si lo hay.
+  useEffect(() => {
+    if (periodo !== undefined || !d) return;
+    const enCurso = d.periodos.find((p) => p.inicio <= hoy() && hoy() <= p.fin);
+    setPeriodo(enCurso ? enCurso.id : null);
+  }, [d, periodo]);
+  if (!d) return <Estado carga={carga} c={c} />;
+  const pond = d.ponderaciones;
+  return (
+    <View>
+      <SelectorPeriodo periodos={d.periodos} valor={periodo ?? null} onChange={setPeriodo} c={c} />
+      <Text style={[s.nota, { color: c.textMuted }]}>
+        {RUBROS.filter(([k]) => pond[k]).map(([k, l]) => `${l} ${pond[k]}%`).join(' · ')}
+        {'\n'}{d.total_sesiones} {d.total_sesiones === 1 ? 'clase registrada' : 'clases registradas'}. Toca un alumno para ver el respaldo.
+      </Text>
+      {d.alumnos.map((a, i) => (
+        <TouchableOpacity key={a.alumno_id} onPress={() => abrir({ tipo: 'alumno', id: a.alumno_id, periodo: periodo ?? null })}
+          style={[s.fila, { backgroundColor: i % 2 ? c.bgApp : c.bgRow, borderColor: c.borderLight }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.filaTitulo, { color: c.textMain }]} numberOfLines={1}>{i + 1}. {titulo(a.nombre)}</Text>
+            <Text style={[s.filaSub, { color: c.textMuted }]} numberOfLines={1}>
+              Part {fmt(a.rubros.participacion.promedio)} · Tar {fmt(a.rubros.tarea.promedio)} · Trab {fmt(a.rubros.trabajo.promedio)} · Ex {fmt(a.rubros.examen.promedio)}
+              {a.asistencia.porcentaje != null ? ` · Asist ${a.asistencia.porcentaje}%` : ''}
+            </Text>
+          </View>
+          <Calif valor={a.final} c={c} />
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
+function Calif({ valor, c, grande }) {
+  const color = valor == null ? c.textMuted : valor >= 8 ? c.ok : valor >= 6 ? c.warn : c.danger;
+  return <Text style={[grande ? s.califGrande : s.calif, { color }]}>{fmt(valor)}</Text>;
+}
+
+function DetalleAlumno({ asig, alumnoId, periodo, c }) {
+  const carga = useCarga(() => api.evaluacion(asig, { periodo, alumno: alumnoId }), [asig, alumnoId, periodo]);
+  const d = carga.datos;
+  if (!d) return <Estado carga={carga} c={c} />;
+  const a = d.alumnos[0];
+  if (!a) return <Text style={[s.vacio, { color: c.textMuted }]}>Alumno no encontrado.</Text>;
+  const pond = d.ponderaciones;
+  return (
+    <View>
+      <View style={[s.tarjeta, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+        <Text style={[s.filaTitulo, { color: c.textMain }]}>{titulo(a.nombre)}</Text>
+        <Text style={[s.filaSub, { color: c.textMuted }]}>
+          {d.periodo ? `${d.periodo.nombre} (${d.periodo.inicio} a ${d.periodo.fin})` : 'Todo lo registrado en el ciclo'}
+        </Text>
+        <View style={s.filaFinal}>
+          <Text style={[s.etiqueta, { color: c.textMuted }]}>Calificación al día de hoy</Text>
+          <Calif valor={a.final} c={c} grande />
+        </View>
+      </View>
+
+      <Text style={[s.subtitulo, { color: c.textMain }]}>Desglose</Text>
+      {RUBROS.map(([k, label]) => {
+        const r = a.rubros[k];
+        const cuenta = r.promedio != null && pond[k] > 0;
+        return (
+          <View key={k} style={[s.tarjeta, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+            <View style={s.filaFinal}>
+              <Text style={[s.filaTitulo, { color: c.textMain }]}>{label} <Text style={{ color: c.textMuted, fontWeight: '600' }}>({pond[k]}%)</Text></Text>
+              <Calif valor={r.promedio} c={c} />
+            </View>
+            {k === 'participacion' ? (
+              <Text style={[s.filaSub, { color: c.textMuted }]}>
+                {r.cantidad} participaciones · el máximo del grupo es {r.maximo_grupo}
+              </Text>
+            ) : r.total === 0 ? (
+              <Text style={[s.filaSub, { color: c.textMuted }]}>Sin {TIPOS[k].plural.toLowerCase()} en este periodo: no cuenta.</Text>
+            ) : (
+              <>
+                <Text style={[s.filaSub, { color: c.textMuted }]}>Entregó {r.entregadas} de {r.total}</Text>
+                {r.detalle.map((x) => (
+                  <View key={x.id} style={s.detalleLinea}>
+                    <Text style={[s.detalleTxt, { color: c.textMain }]} numberOfLines={1}>{fechaCorta(x.fecha)} · {x.nombre}</Text>
+                    <Text style={[s.detalleTxt, { color: x.entregado ? c.textMain : c.danger, fontWeight: '700' }]}>
+                      {!x.entregado ? 'No entregó' : x.calificacion == null ? 'Por calificar' : fmt(x.calificacion)}
+                    </Text>
+                  </View>
+                ))}
+              </>
+            )}
+            {!cuenta && k === 'participacion' && r.promedio == null && (
+              <Text style={[s.filaSub, { color: c.textMuted }]}>Nadie ha participado aún: no cuenta.</Text>
+            )}
+          </View>
+        );
+      })}
+
+      <Text style={[s.subtitulo, { color: c.textMain }]}>Asistencia (respaldo, no suma)</Text>
+      <View style={[s.tarjeta, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+        <Text style={[s.filaSub, { color: c.textMain }]}>
+          {a.asistencia.clases} clases · {a.asistencia.faltas} faltas · {a.asistencia.retardos} retardos
+          {a.asistencia.porcentaje != null ? ` · ${a.asistencia.porcentaje}% de asistencia` : ''}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+// ─── Actividades ────────────────────────────────────────────────────
+function Actividades({ asig, c, abrir }) {
+  const carga = useCarga(() => api.actividades(asig), [asig]);
+  const [filtro, setFiltro] = useState('todas');
+  const lista = useMemo(() => (carga.datos || []).filter((a) => filtro === 'todas' || a.tipo === filtro), [carga.datos, filtro]);
+  return (
+    <View>
+      <Boton c={c} icon="plus" label="Nueva tarea, trabajo o examen" onPress={() => abrir({ tipo: 'nueva' })} />
+      <View style={s.chips}>
+        {[['todas', 'Todas'], ...Object.entries(TIPOS).map(([k, v]) => [k, v.plural])].map(([k, l]) => (
+          <TouchableOpacity key={k} onPress={() => setFiltro(k)}
+            style={[s.chip, { borderColor: filtro === k ? c.primary : c.borderLight }]}>
+            <Text style={[s.chipTxt, { color: filtro === k ? c.primary : c.textMuted }]}>{l}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {!carga.datos ? <Estado carga={carga} c={c} /> : lista.length === 0 ? (
+        <Text style={[s.vacio, { color: c.textMuted }]}>Aún no hay actividades. Si no dejas tareas, ese rubro simplemente no cuenta.</Text>
+      ) : lista.map((a, i) => (
+        <TouchableOpacity key={a.id} onPress={() => abrir({ tipo: 'actividad', id: a.id })}
+          style={[s.fila, { backgroundColor: i % 2 ? c.bgApp : c.bgRow, borderColor: c.borderLight }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.filaTitulo, { color: c.textMain }]} numberOfLines={1}>{a.nombre}</Text>
+            <Text style={[s.filaSub, { color: c.textMuted }]}>
+              {TIPOS[a.tipo].label} · {fechaCorta(a.fecha)}{a.calificable ? '' : ' · solo entrega'}
+            </Text>
+          </View>
+          <Text style={[s.contador, { color: c.textMuted }]}>{a.entregadas}/{a.alumnos}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
+function FormActividad({ asig, c, abrir, showToast, actividad }) {
+  const [f, setF] = useState(actividad || { tipo: 'tarea', nombre: '', descripcion: '', fecha: hoy(), calificable: true });
+  const [guardando, setGuardando] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const guardar = async () => {
+    if (!f.nombre.trim()) return showToast?.('Ponle nombre a la actividad', 'warning');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.fecha)) return showToast?.('La fecha debe ser AAAA-MM-DD', 'warning');
+    setGuardando(true);
+    try {
+      if (actividad?.id) {
+        await api.editarActividad(actividad.id, f);
+        abrir({ tipo: 'actividad', id: actividad.id });
+      } else {
+        const { id } = await api.crearActividad(asig, f);
+        showToast?.('✓ Actividad creada');
+        abrir({ tipo: 'actividad', id });
+      }
+    } catch (err) {
+      showToast?.(err.message, 'warning');
+    } finally {
+      setGuardando(false);
+    }
+  };
+  const input = [s.input, { color: c.textMain, borderColor: c.borderLight, backgroundColor: c.bgRow }];
+  return (
+    <View>
+      <Text style={[s.subtitulo, { color: c.textMain }]}>{actividad?.id ? 'Editar actividad' : 'Nueva actividad'}</Text>
+      <Text style={[s.etiqueta, { color: c.textMuted }]}>Tipo</Text>
+      <View style={s.chips}>
+        {Object.entries(TIPOS).map(([k, v]) => (
+          <TouchableOpacity key={k} onPress={() => set('tipo', k)}
+            style={[s.chip, { borderColor: f.tipo === k ? c.primary : c.borderLight, backgroundColor: f.tipo === k ? c.primary : 'transparent' }]}>
+            <Text style={[s.chipTxt, { color: f.tipo === k ? '#fff' : c.textMuted }]}>{v.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <Text style={[s.etiqueta, { color: c.textMuted }]}>Nombre</Text>
+      <TextInput style={input} value={f.nombre} onChangeText={(v) => set('nombre', v)} placeholder="Ej. Mapa conceptual de derechos humanos" placeholderTextColor={c.textMuted} />
+      <Text style={[s.etiqueta, { color: c.textMuted }]}>Descripción</Text>
+      <TextInput style={[input, { minHeight: 70 }]} multiline value={f.descripcion} onChangeText={(v) => set('descripcion', v)} placeholder="Instrucciones (opcional)" placeholderTextColor={c.textMuted} />
+      <Text style={[s.etiqueta, { color: c.textMuted }]}>Fecha de entrega / aplicación</Text>
+      <TextInput style={input} value={f.fecha} onChangeText={(v) => set('fecha', v)} placeholder="AAAA-MM-DD" placeholderTextColor={c.textMuted} />
+      <TouchableOpacity onPress={() => set('calificable', !f.calificable)} style={s.check}>
+        <View style={[s.checkBox, { borderColor: c.primary, backgroundColor: f.calificable ? c.primary : 'transparent' }]}>
+          {f.calificable && <Icon name="check" size={12} color="#fff" />}
+        </View>
+        <Text style={[s.filaSub, { color: c.textMain, flex: 1 }]}>
+          Se califica de 0 a 10 {f.calificable ? '' : '(si no, entregar = 10 y no entregar = 0)'}
+        </Text>
+      </TouchableOpacity>
+      <Boton c={c} label={guardando ? 'Guardando…' : 'Guardar'} onPress={guardar} disabled={guardando} />
+    </View>
+  );
+}
+
+function DetalleActividad({ id, c, abrir, showToast }) {
+  const carga = useCarga(() => api.actividad(id), [id]);
+  const [marcas, setMarcas] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => {
+    if (carga.datos) {
+      setMarcas(Object.fromEntries(carga.datos.alumnos.map((a) => [a.alumno_id, {
+        entregado: a.entregado, calificacion: a.calificacion == null ? '' : String(Number(a.calificacion)),
+      }])));
+    }
+  }, [carga.datos]);
+  const d = carga.datos;
+  if (!d || !marcas) return <Estado carga={carga} c={c} />;
+  const set = (alumnoId, cambios) => setMarcas((m) => ({ ...m, [alumnoId]: { ...m[alumnoId], ...cambios } }));
+  const guardar = async () => {
+    const resultados = Object.entries(marcas).map(([alumno_id, m]) => ({
+      alumno_id: Number(alumno_id), entregado: m.entregado, calificacion: m.calificacion === '' ? null : m.calificacion.replace(',', '.'),
+    }));
+    setGuardando(true);
+    try {
+      await api.guardarResultados(id, resultados);
+      showToast?.('✓ Calificaciones guardadas');
+      carga.recargar();
+    } catch (err) {
+      showToast?.(err.message, 'warning');
+    } finally {
+      setGuardando(false);
+    }
+  };
+  const borrar = async () => {
+    if (typeof window !== 'undefined' && !window.confirm(`¿Borrar "${d.nombre}" y sus calificaciones?`)) return;
+    try {
+      await api.borrarActividad(id);
+      showToast?.('Actividad borrada');
+      abrir(null);
+    } catch (err) {
+      showToast?.(err.message, 'warning');
+    }
+  };
+  const entregadas = Object.values(marcas).filter((m) => m.entregado || m.calificacion !== '').length;
+  return (
+    <View>
+      <View style={[s.tarjeta, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+        <Text style={[s.filaTitulo, { color: c.textMain }]}>{d.nombre}</Text>
+        <Text style={[s.filaSub, { color: c.textMuted }]}>{TIPOS[d.tipo].label} · {fechaCorta(d.fecha)} · {entregadas}/{d.alumnos.length} entregaron</Text>
+        {!!d.descripcion && <Text style={[s.filaSub, { color: c.textMain, marginTop: 6 }]}>{d.descripcion}</Text>}
+        <View style={[s.chips, { marginTop: 8 }]}>
+          <TouchableOpacity onPress={() => abrir({ tipo: 'nueva', actividad: { id: d.id, tipo: d.tipo, nombre: d.nombre, descripcion: d.descripcion, fecha: d.fecha, calificable: d.calificable } })}>
+            <Text style={[s.link, { color: c.primary }]}>Editar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setMarcas((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { ...v, entregado: true }])))}>
+            <Text style={[s.link, { color: c.primary }]}>Todos entregaron</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={borrar}><Text style={[s.link, { color: c.danger }]}>Borrar</Text></TouchableOpacity>
+        </View>
+      </View>
+      {d.alumnos.map((a, i) => {
+        const m = marcas[a.alumno_id];
+        const entrego = m.entregado || m.calificacion !== '';
+        return (
+          <View key={a.alumno_id} style={[s.fila, { backgroundColor: i % 2 ? c.bgApp : c.bgRow, borderColor: c.borderLight }]}>
+            <Text style={[s.filaTitulo, { color: c.textMain, flex: 1 }]} numberOfLines={1}>{i + 1}. {nombreAlumno(a)}</Text>
+            {d.calificable && (
+              <TextInput value={m.calificacion} onChangeText={(v) => set(a.alumno_id, { calificacion: v.replace(/[^0-9.,]/g, '').slice(0, 4) })}
+                keyboardType="decimal-pad" placeholder="0-10" placeholderTextColor={c.textMuted}
+                style={[s.califInput, { color: c.textMain, borderColor: c.borderLight, backgroundColor: c.bgMobile }]} />
+            )}
+            <TouchableOpacity onPress={() => set(a.alumno_id, entrego ? { entregado: false, calificacion: '' } : { entregado: true })}
+              style={[s.entregaBtn, { backgroundColor: entrego ? c.bgOk : c.bgDanger, borderColor: entrego ? c.ok : c.danger }]}>
+              <Icon name={entrego ? 'check' : 'x'} size={16} color={entrego ? c.ok : c.danger} />
+            </TouchableOpacity>
+          </View>
+        );
+      })}
+      <View style={{ height: 12 }} />
+      <Boton c={c} label={guardando ? 'Guardando…' : 'Guardar calificaciones'} onPress={guardar} disabled={guardando} />
+    </View>
+  );
+}
+
+// ─── Clases impartidas ──────────────────────────────────────────────
+function Clases({ asig, c, abrir, showToast }) {
+  const carga = useCarga(() => api.sesiones(asig), [asig]);
+  const [fecha, setFecha] = useState(hoy());
+  const abrirFecha = async () => {
+    try {
+      const { id } = await api.abrirSesion(asig, fecha);
+      abrir({ tipo: 'sesion', id });
+    } catch (err) {
+      showToast?.(err.message, 'warning');
+    }
+  };
+  return (
+    <View>
+      <View style={[s.tarjeta, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+        <Text style={[s.etiqueta, { color: c.textMuted, marginTop: 0 }]}>Abrir o capturar una clase por fecha</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TextInput value={fecha} onChangeText={setFecha} placeholder="AAAA-MM-DD"
+            style={[s.input, { flex: 1, marginBottom: 0, color: c.textMain, borderColor: c.borderLight, backgroundColor: c.bgMobile }]} />
+          <Boton c={c} label="Abrir" onPress={abrirFecha} />
+        </View>
+      </View>
+      {!carga.datos ? <Estado carga={carga} c={c} /> : carga.datos.length === 0 ? (
+        <Text style={[s.vacio, { color: c.textMuted }]}>Todavía no hay clases registradas. Se crean solas al pasar lista.</Text>
+      ) : carga.datos.map((sc, i) => (
+        <TouchableOpacity key={sc.id} onPress={() => abrir({ tipo: 'sesion', id: sc.id })}
+          style={[s.fila, { backgroundColor: i % 2 ? c.bgApp : c.bgRow, borderColor: c.borderLight }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.filaTitulo, { color: c.textMain }]}>{fechaCorta(sc.fecha)}{sc.tema ? ` · ${sc.tema}` : ''}</Text>
+            <Text style={[s.filaSub, { color: c.textMuted }]}>
+              {sc.faltas} faltas · {sc.participaciones} participaciones · {sc.actividades} actividades
+            </Text>
+          </View>
+          <Icon name="arrow-right" size={14} color={c.textMuted} />
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
+const ASIS = { present: ['P', 'ok'], late: ['R', 'warn'], absent: ['F', 'danger'] };
+const SIG_ASIS = { present: 'absent', absent: 'late', late: 'present' };
+
+function DetalleSesion({ id, c, abrir, showToast }) {
+  const carga = useCarga(() => api.sesion(id), [id]);
+  const [alumnos, setAlumnos] = useState(null);
+  const [tema, setTema] = useState('');
+  useEffect(() => {
+    if (carga.datos) { setAlumnos(carga.datos.alumnos); setTema(carga.datos.tema || ''); }
+  }, [carga.datos]);
+  const d = carga.datos;
+  if (!d || !alumnos) return <Estado carga={carga} c={c} />;
+  const cambiar = async (alumnoId, cambios) => {
+    const antes = alumnos;
+    setAlumnos((l) => l.map((a) => (a.alumno_id === alumnoId ? { ...a, ...cambios } : a)));
+    try {
+      await api.alumnoSesion(id, alumnoId, cambios);
+    } catch (err) {
+      setAlumnos(antes);
+      showToast?.(err.message, 'warning');
+    }
+  };
+  const guardarTema = async () => {
+    try { await api.guardarSesion(id, { tema }); showToast?.('✓ Tema guardado'); } catch (err) { showToast?.(err.message, 'warning'); }
+  };
+  const faltas = alumnos.filter((a) => a.asistencia === 'absent').length;
+  return (
+    <View>
+      <View style={[s.tarjeta, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+        <Text style={[s.filaTitulo, { color: c.textMain }]}>Clase del {fechaCorta(d.fecha)}</Text>
+        <Text style={[s.filaSub, { color: c.textMuted }]}>{alumnos.length - faltas} presentes · {faltas} faltas</Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+          <TextInput value={tema} onChangeText={setTema} placeholder="Tema visto (opcional)" placeholderTextColor={c.textMuted}
+            style={[s.input, { flex: 1, marginBottom: 0, color: c.textMain, borderColor: c.borderLight, backgroundColor: c.bgMobile }]} />
+          <Boton c={c} variante="secundario" label="Guardar" onPress={guardarTema} />
+        </View>
+        {d.actividades.length > 0 && (
+          <View style={{ marginTop: 8 }}>
+            {d.actividades.map((a) => (
+              <TouchableOpacity key={a.id} onPress={() => abrir({ tipo: 'actividad', id: a.id })}>
+                <Text style={[s.link, { color: c.primary }]}>{TIPOS[a.tipo].label}: {a.nombre} →</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </View>
+      <Text style={[s.nota, { color: c.textMuted }]}>Toca la asistencia para cambiar P → F → R. Usa − / + para corregir participaciones.</Text>
+      {alumnos.map((a, i) => {
+        const [letra, color] = ASIS[a.asistencia];
+        return (
+          <View key={a.alumno_id} style={[s.fila, { backgroundColor: i % 2 ? c.bgApp : c.bgRow, borderColor: c.borderLight }]}>
+            <Text style={[s.filaTitulo, { color: c.textMain, flex: 1 }]} numberOfLines={1}>{i + 1}. {nombreAlumno(a)}</Text>
+            <TouchableOpacity onPress={() => cambiar(a.alumno_id, { participaciones: Math.max(0, a.participaciones - 1) })} style={s.mini}>
+              <Text style={[s.miniTxt, { color: c.textMuted }]}>−</Text>
+            </TouchableOpacity>
+            <View style={s.partBox}>
+              <Icon name="award" size={12} color={c.textMuted} />
+              <Text style={[s.miniTxt, { color: c.textMain }]}>{a.participaciones}</Text>
+            </View>
+            <TouchableOpacity onPress={() => cambiar(a.alumno_id, { participaciones: a.participaciones + 1 })} style={s.mini}>
+              <Text style={[s.miniTxt, { color: c.primary }]}>+</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => cambiar(a.alumno_id, { asistencia: SIG_ASIS[a.asistencia] })}
+              style={[s.entregaBtn, { borderColor: c[color], backgroundColor: a.asistencia === 'present' ? c.bgOk : a.asistencia === 'late' ? c.bgWarn : c.bgDanger }]}>
+              <Text style={{ color: c[color], fontWeight: '800' }}>{letra}</Text>
+            </TouchableOpacity>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ─── Porcentajes ────────────────────────────────────────────────────
+function Porcentajes({ asig, c, showToast }) {
+  const carga = useCarga(() => api.ponderaciones(asig), [asig]);
+  const [p, setP] = useState(null);
+  useEffect(() => { if (carga.datos) setP(Object.fromEntries(Object.entries(carga.datos).map(([k, v]) => [k, String(v)]))); }, [carga.datos]);
+  if (!p) return <Estado carga={carga} c={c} />;
+  const total = RUBROS.reduce((acc, [k]) => acc + (Number(p[k]) || 0), 0);
+  const guardar = async () => {
+    try {
+      await api.guardarPonderaciones(asig, Object.fromEntries(RUBROS.map(([k]) => [k, Number(p[k]) || 0])));
+      showToast?.('✓ Porcentajes guardados');
+    } catch (err) {
+      showToast?.(err.message, 'warning');
+    }
+  };
+  return (
+    <View>
+      <Text style={[s.nota, { color: c.textMuted }]}>
+        Cuánto pesa cada rubro en la calificación de este grupo. Si en un periodo no hubo, por ejemplo, tareas, ese rubro no cuenta y el resto se reparte en proporción. La asistencia no suma: solo se muestra como respaldo.
+      </Text>
+      {RUBROS.map(([k, label]) => (
+        <View key={k} style={[s.fila, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+          <Text style={[s.filaTitulo, { color: c.textMain, flex: 1 }]}>{label}</Text>
+          <TextInput value={p[k]} keyboardType="number-pad" onChangeText={(v) => setP((x) => ({ ...x, [k]: v.replace(/\D/g, '').slice(0, 3) }))}
+            style={[s.califInput, { color: c.textMain, borderColor: c.borderLight, backgroundColor: c.bgMobile }]} />
+          <Text style={[s.filaTitulo, { color: c.textMuted }]}>%</Text>
+        </View>
+      ))}
+      <Text style={[s.total, { color: total === 100 ? c.ok : c.danger }]}>Total: {total}%{total !== 100 ? ' (debe sumar 100%)' : ''}</Text>
+      <Boton c={c} label="Guardar porcentajes" onPress={guardar} disabled={total !== 100} />
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  contenedor: { flex: 1 },
+  encabezado: { padding: 12, borderBottomWidth: 1, gap: 8 },
+  titulo: { fontSize: 15, fontWeight: '800' },
+  tabs: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  tab: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
+  tabTxt: { fontSize: 12, fontWeight: '700' },
+  volver: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  volverTxt: { fontSize: 13, fontWeight: '700' },
+  cuerpo: { padding: 12, paddingBottom: 90 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 8 },
+  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1 },
+  chipTxt: { fontSize: 12, fontWeight: '600' },
+  nota: { fontSize: 12, lineHeight: 17, marginBottom: 8 },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 10, borderBottomWidth: 1 },
+  filaTitulo: { fontSize: 13, fontWeight: '700' },
+  filaSub: { fontSize: 12, marginTop: 2 },
+  filaFinal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+  calif: { fontSize: 17, fontWeight: '800', minWidth: 36, textAlign: 'right' },
+  califGrande: { fontSize: 30, fontWeight: '800' },
+  contador: { fontSize: 13, fontWeight: '700' },
+  tarjeta: { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 10 },
+  subtitulo: { fontSize: 14, fontWeight: '800', marginTop: 6, marginBottom: 8 },
+  etiqueta: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginTop: 10, marginBottom: 4 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9, fontSize: 14, marginBottom: 4 },
+  califInput: { width: 54, borderWidth: 1, borderRadius: 8, paddingVertical: 6, textAlign: 'center', fontSize: 14, fontWeight: '700' },
+  entregaBtn: { width: 34, height: 34, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  boton: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1.5 },
+  botonTxt: { fontSize: 14, fontWeight: '800' },
+  check: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 12 },
+  checkBox: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  link: { fontSize: 13, fontWeight: '700', marginRight: 14, paddingVertical: 4 },
+  detalleLinea: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 4 },
+  detalleTxt: { fontSize: 12, flexShrink: 1 },
+  mini: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  miniTxt: { fontSize: 16, fontWeight: '800' },
+  partBox: { flexDirection: 'row', alignItems: 'center', gap: 2, minWidth: 30, justifyContent: 'center' },
+  total: { fontSize: 14, fontWeight: '800', marginVertical: 10, textAlign: 'right' },
+  vacio: { fontSize: 13, textAlign: 'center', marginTop: 16 },
+  vacioBox: { alignItems: 'center', gap: 6 },
+});

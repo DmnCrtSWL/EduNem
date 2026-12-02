@@ -226,3 +226,68 @@ CREATE TABLE IF NOT EXISTS alumno_eventos (
   creado_en      timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS alumno_eventos_alumno_idx ON alumno_eventos (alumno_id, creado_en DESC);
+
+-- ─── Evaluación continua ────────────────────────────────────────────
+-- Periodos de evaluación del ciclo (los define Dirección en el admin).
+-- Si un ciclo no tiene periodos, la evaluación se calcula sobre todo el ciclo.
+CREATE TABLE IF NOT EXISTS periodos (
+  id        serial PRIMARY KEY,
+  ciclo_id  integer NOT NULL REFERENCES ciclos_escolares(id) ON DELETE CASCADE,
+  nombre    text NOT NULL,
+  inicio    date NOT NULL,
+  fin       date NOT NULL CHECK (fin >= inicio),
+  orden     smallint NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS periodos_ciclo_idx ON periodos (ciclo_id, inicio);
+
+-- Cada clase impartida: asignación (docente + grupo + materia) y fecha.
+-- Se crea sola al registrar la primera asistencia o participación del día.
+CREATE TABLE IF NOT EXISTS sesiones_clase (
+  id             serial PRIMARY KEY,
+  asignacion_id  integer NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+  fecha          date NOT NULL,
+  personal_id    integer REFERENCES personal(id) ON DELETE SET NULL,
+  tema           text NOT NULL DEFAULT '',
+  creado_en      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (asignacion_id, fecha)
+);
+
+-- Estado de cada alumno en una clase. Sin fila = presente y 0 participaciones.
+CREATE TABLE IF NOT EXISTS sesion_alumnos (
+  sesion_id        integer NOT NULL REFERENCES sesiones_clase(id) ON DELETE CASCADE,
+  alumno_id        integer NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE,
+  asistencia       text NOT NULL DEFAULT 'present' CHECK (asistencia IN ('present','absent','late')),
+  participaciones  smallint NOT NULL DEFAULT 0 CHECK (participaciones >= 0),
+  PRIMARY KEY (sesion_id, alumno_id)
+);
+
+-- Tareas, trabajos en clase y exámenes que deja el docente.
+CREATE TABLE IF NOT EXISTS actividades (
+  id             serial PRIMARY KEY,
+  asignacion_id  integer NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+  tipo           text NOT NULL CHECK (tipo IN ('tarea','trabajo','examen')),
+  nombre         text NOT NULL,
+  descripcion    text NOT NULL DEFAULT '',
+  fecha          date NOT NULL,                 -- fecha de entrega / aplicación
+  calificable    boolean NOT NULL DEFAULT true, -- false: solo entregó / no entregó
+  creado_en      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS actividades_asig_idx ON actividades (asignacion_id, fecha);
+
+-- Resultado de cada alumno en una actividad. Sin fila = no entregó.
+CREATE TABLE IF NOT EXISTS actividad_resultados (
+  actividad_id   integer NOT NULL REFERENCES actividades(id) ON DELETE CASCADE,
+  alumno_id      integer NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE,
+  entregado      boolean NOT NULL DEFAULT false,
+  calificacion   numeric(4,2) CHECK (calificacion BETWEEN 0 AND 10),
+  actualizado_en timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (actividad_id, alumno_id)
+);
+
+-- Porcentaje de cada rubro por clase (docente + grupo + materia).
+CREATE TABLE IF NOT EXISTS ponderaciones (
+  asignacion_id  integer NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+  rubro          text NOT NULL CHECK (rubro IN ('participacion','tarea','trabajo','examen')),
+  porcentaje     smallint NOT NULL CHECK (porcentaje BETWEEN 0 AND 100),
+  PRIMARY KEY (asignacion_id, rubro)
+);

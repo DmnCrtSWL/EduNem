@@ -15,6 +15,7 @@ import {
 import Navbar from './components/layout/Navbar';
 import ClassSelector from './components/teacher/ClassSelector';
 import StudentGrid from './components/teacher/StudentGrid';
+import Evaluacion from './components/teacher/Evaluacion';
 import StudentProfileModal from './components/teacher/StudentProfileModal';
 import AILessonPlanner from './components/teacher/AILessonPlanner';
 import SOSModal from './components/teacher/SOSModal';
@@ -24,7 +25,7 @@ import ParentPortal from './components/parent/ParentPortal';
 import TeacherSchedule from './components/teacher/TeacherSchedule';
 import Icon from './components/ui/Icon';
 import { detectActiveGroupByTime } from './data/mockGroups';
-import { cargarClases, cerrarSesion, eventosDesdeCambios, iniciarEnvioBitacora, registrarEventos, sesionActual } from './lib/sesion';
+import { cargarClases, cerrarSesion, evaluacionApi, eventosDesdeCambios, iniciarEnvioBitacora, registrarEventos, sesionActual } from './lib/sesion';
 import { mockAIPlans, defaultMonthlyData } from './data/mockAIPlans';
 import { fetchGroups, fetchMonthlyPlans, saveGroups, saveMonthlyPlans } from './lib/db';
 import LessonPlanViewer from './components/teacher/LessonPlanViewer';
@@ -162,7 +163,7 @@ function AppContent() {
         if (todayRecord) {
           return { ...s, ...todayRecord };
         } else {
-          return { ...s, attendance: 'present', mood: 'normal', performance: 'normal', reaction: null, teacherNote: '', homework: 'none' };
+          return { ...s, attendance: 'present', mood: 'normal', performance: 'normal', reaction: null, teacherNote: '', homework: 'none', participations: 0 };
         }
       })
     };
@@ -186,6 +187,12 @@ function AppContent() {
     }
   }
 
+  // La clase del día queda registrada aunque nadie falte ni participe.
+  const asigEnCurso = isClassInSession && currentGroup ? Number(String(currentGroup.id).replace('asig-', '')) : null;
+  useEffect(() => {
+    if (asigEnCurso) evaluacionApi.abrirSesion(asigEnCurso).catch(() => {});
+  }, [asigEnCurso, todayStr]);
+
   const handleToggleAbsence = (studentId) => {
     const student = currentGroup.students.find(s => s.id === studentId);
     if (!student) return;
@@ -193,7 +200,7 @@ function AppContent() {
     handleUpdateStudent(studentId, { attendance: nextAttendance });
   };
 
-  const handleUpdateStudent = (studentId, updates) => {
+  const handleUpdateStudent = (studentId, updates, { silencioso = false } = {}) => {
     // Bitácora del alumno: cada cambio relevante queda como evento en su perfil.
     const previo = currentGroup?.students.find((s) => s.id === studentId);
     const asignacionId = Number(String(currentGroup?.id || '').replace('asig-', ''));
@@ -239,7 +246,7 @@ function AppContent() {
       saveGroups(next);
       return next;
     });
-    showToast('✓ Pulso / Reacción guardada en la lista');
+    if (!silencioso) showToast('✓ Pulso / Reacción guardada en la lista');
   };
 
   const handleOpenSOS = (student, action) => {
@@ -378,6 +385,7 @@ function AppContent() {
                                     onStudentClick={(s) => setSelectedStudentForProfile(s)}
                   onToggleAbsence={handleToggleAbsence}
                   onRequestToggleAbsence={(s) => setStudentToConfirmAbsence(s)}
+                  onParticipate={(id, n) => handleUpdateStudent(id, { participations: n }, { silencioso: true })}
                 />
               )}
 
@@ -411,6 +419,10 @@ function AppContent() {
                   onNavigateToWizard={() => setActiveTab('ai-plan')}
                   onApprove={handleApprovePlan}
                 />
+              )}
+
+              {activeTab === 'evaluacion' && (
+                <Evaluacion group={currentGroup} showToast={showToast} />
               )}
 
               {activeTab === 'reports' && (
@@ -475,10 +487,10 @@ function AppContent() {
 
               <TouchableOpacity
                 style={styles.navItem}
-                onPress={() => showToast('Bloqueado temporalmente', 'warning')}
+                onPress={() => setActiveTab('evaluacion')}
               >
-                <Icon name="check" size={18} color={activeThemeObj.colors.textMuted} />
-                <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
+                <Icon name="award" size={18} color={activeTab === 'evaluacion' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted} />
+                <Text numberOfLines={1} style={[styles.navText, { color: activeTab === 'evaluacion' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted }, activeTab === 'evaluacion' && styles.navTextActive]}>
                   Evaluación
                 </Text>
               </TouchableOpacity>
