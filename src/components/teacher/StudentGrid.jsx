@@ -84,6 +84,19 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
     <View style={[styles.container, { backgroundColor: theme.colors.bgMobile }]}>
       <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={true}>
         {/* Class Header Title & Schedule */}
+        <View style={[styles.classHeader, { backgroundColor: theme.colors.bgRow, borderColor: theme.colors.borderLight }]}>
+          <View style={[styles.gradeBadge, { backgroundColor: theme.colors.ok }]}>
+            <Text style={styles.gradeBadgeText}>{group.grade}{group.group}</Text>
+          </View>
+          <View style={styles.classHeaderInfo}>
+            <Text style={[styles.classSubject, { color: theme.colors.textMain }]} numberOfLines={2}>
+              {group.subject || group.name}
+            </Text>
+            <Text style={[styles.classMeta, { color: theme.colors.textMuted }]} numberOfLines={1}>
+              {group.grade} grado · Grupo {group.group}{group.classroom ? ` · ${group.classroom}` : ''}
+            </Text>
+          </View>
+        </View>
 
         {/* Attendance Summary Bar */}
         <View style={styles.summaryBar}>
@@ -300,6 +313,40 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingVertical: 10,
+  },
+  classHeader: {
+    marginHorizontal: 16,
+    marginBottom: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  gradeBadge: {
+    minWidth: 52,
+    height: 52,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gradeBadgeText: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  classHeaderInfo: {
+    flex: 1,
+  },
+  classSubject: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  classMeta: {
+    fontSize: 12,
+    marginTop: 2,
   },
   summaryBar: {
     paddingHorizontal: 16,
