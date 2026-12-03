@@ -291,3 +291,43 @@ CREATE TABLE IF NOT EXISTS ponderaciones (
   porcentaje     smallint NOT NULL CHECK (porcentaje BETWEEN 0 AND 100),
   PRIMARY KEY (asignacion_id, rubro)
 );
+
+-- Criterios de evaluación libres: cada docente define, por clase, sus
+-- conceptos y su porcentaje (deben sumar 100). La fuente dice de dónde sale
+-- la calificación: de las actividades del criterio o de las participaciones.
+CREATE TABLE IF NOT EXISTS criterios (
+  id             serial PRIMARY KEY,
+  asignacion_id  integer NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+  nombre         text NOT NULL,
+  porcentaje     smallint NOT NULL CHECK (porcentaje BETWEEN 0 AND 100),
+  fuente         text NOT NULL DEFAULT 'actividades' CHECK (fuente IN ('actividades','participacion')),
+  orden          smallint NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS criterios_asig_idx ON criterios (asignacion_id, orden);
+
+ALTER TABLE actividades ADD COLUMN IF NOT EXISTS criterio_id integer REFERENCES criterios(id) ON DELETE RESTRICT;
+ALTER TABLE actividades ALTER COLUMN tipo DROP NOT NULL;
+
+-- Clases que ya tenían actividades o porcentajes con los rubros fijos:
+-- se convierten a criterios con los mismos nombres y porcentajes.
+DO $$
+DECLARE s record; pct jsonb;
+BEGIN
+  FOR s IN
+    SELECT DISTINCT asignacion_id AS id FROM (
+      SELECT asignacion_id FROM actividades WHERE criterio_id IS NULL
+      UNION SELECT asignacion_id FROM ponderaciones) x
+    WHERE NOT EXISTS (SELECT 1 FROM criterios c WHERE c.asignacion_id = x.asignacion_id)
+  LOOP
+    SELECT COALESCE(jsonb_object_agg(rubro, porcentaje), '{"participacion":10,"tarea":20,"trabajo":30,"examen":40}')
+      INTO pct FROM ponderaciones WHERE asignacion_id = s.id;
+    INSERT INTO criterios (asignacion_id, nombre, porcentaje, fuente, orden) VALUES
+      (s.id, 'Participaciones', COALESCE((pct->>'participacion')::int, 0), 'participacion', 1),
+      (s.id, 'Tareas', COALESCE((pct->>'tarea')::int, 0), 'actividades', 2),
+      (s.id, 'Trabajos en clase', COALESCE((pct->>'trabajo')::int, 0), 'actividades', 3),
+      (s.id, 'Exámenes', COALESCE((pct->>'examen')::int, 0), 'actividades', 4);
+  END LOOP;
+  UPDATE actividades a SET criterio_id = c.id FROM criterios c
+   WHERE a.criterio_id IS NULL AND c.asignacion_id = a.asignacion_id
+     AND c.nombre = CASE a.tipo WHEN 'tarea' THEN 'Tareas' WHEN 'trabajo' THEN 'Trabajos en clase' ELSE 'Exámenes' END;
+END $$;

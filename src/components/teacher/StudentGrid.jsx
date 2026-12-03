@@ -30,6 +30,9 @@ function usePendingCount() {
   return count;
 }
 
+// Nombre corto de la materia para los botones de grupo.
+const abreviar = (m = '') => (/^formaci[oó]n c[ií]vica/i.test(m) ? 'FCE' : m.split(' ').filter((w) => w.length > 3).map((w) => w[0].toUpperCase()).join('') || m);
+
 // Medalla relativa al grupo: quien más ha participado marca el oro.
 const MEDALLAS = {
   oro: { color: '#b8860b', bg: '#fef3c7' },
@@ -110,6 +113,23 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
             </Text>
           </View>
         </View>
+
+        {/* Cambiar de grupo: todas las clases del docente */}
+        {groups && groups.length > 1 && onSelectGroup && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.groupChips} contentContainerStyle={styles.groupChipsContent}>
+            {[...groups].sort((a, b) => `${a.grade}${a.group}${a.subject}`.localeCompare(`${b.grade}${b.group}${b.subject}`)).map((g) => {
+              const sel = g.id === selectedGroupId;
+              return (
+                <TouchableOpacity key={g.id} onPress={() => onSelectGroup(g.id)}
+                  style={[styles.groupChip, { backgroundColor: sel ? theme.colors.primary : theme.colors.bgRow, borderColor: sel ? theme.colors.primary : theme.colors.borderLight }]}>
+                  <Text style={[styles.groupChipText, { color: sel ? '#ffffff' : theme.colors.textMain }]}>
+                    {g.grade}{g.group} · {abreviar(g.subject)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         {/* Attendance Summary Bar */}
         <View style={styles.summaryBar}>
@@ -602,6 +622,23 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     color: '#64748b',
+  },
+  groupChips: {
+    marginBottom: 10,
+  },
+  groupChipsContent: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  groupChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  groupChipText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   partCount: {
     position: 'absolute',

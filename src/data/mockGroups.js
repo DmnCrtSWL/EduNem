@@ -603,8 +603,14 @@ export function detectActiveGroupByTime(dateObj = new Date(), teacherName = null
   }
 
   if (todayClasses.length > 0) {
-    const upcoming = todayClasses.find(c => (c.rule.startHour * 60 + c.rule.startMin) >= currentMinutes);
-    return { group: upcoming ? upcoming.group : todayClasses[0].group, matchType: 'today', cdmxTime: cdmxDate };
+    // Por hora, no por grado: la que acaba de terminar (hasta 30 min) o la siguiente.
+    const ini = (c) => c.rule.startHour * 60 + c.rule.startMin;
+    const fin = (c) => c.rule.endHour * 60 + c.rule.endMin;
+    todayClasses.sort((a, b) => ini(a) - ini(b));
+    const reciente = [...todayClasses].reverse().find(c => fin(c) <= currentMinutes && currentMinutes - fin(c) <= 30);
+    const upcoming = todayClasses.find(c => ini(c) >= currentMinutes);
+    const ultima = todayClasses[todayClasses.length - 1];
+    return { group: (reciente || upcoming || ultima).group, matchType: 'today', cdmxTime: cdmxDate };
   }
 
   return { group: pool[0] || mockGroups[0], matchType: 'nearby', cdmxTime: cdmxDate };

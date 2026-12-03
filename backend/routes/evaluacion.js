@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { pool } from '../db/index.js';
-import { RUBROS, evaluacionClase, periodosDe, ponderacionesDe } from '../lib/evaluacion.js';
+import { criteriosDe, evaluacionClase, periodosDe } from '../lib/evaluacion.js';
 import { hoyCdmx } from '../lib/perfil.js';
 
 // Evaluación continua en la app de docentes. Se monta dentro de /api/app,
@@ -11,7 +11,6 @@ const int = (v) => (Number.isInteger(Number(v)) && v !== '' && v !== null ? Numb
 const txt = (v, max = 2000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const fecha = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
-const TIPOS = ['tarea', 'trabajo', 'examen'];
 const ASISTENCIAS = ['present', 'absent', 'late'];
 
 // La asignación debe ser del docente y del ciclo activo.
@@ -26,7 +25,8 @@ async function miAsignacion(asignacionId, personalId) {
 
 async function miActividad(id, personalId) {
   const { rows: [a] } = await pool.query(
-    `SELECT ac.*, to_char(ac.fecha, 'YYYY-MM-DD') AS fecha FROM actividades ac JOIN asignaciones s ON s.id = ac.asignacion_id
+    `SELECT ac.*, to_char(ac.fecha, 'YYYY-MM-DD') AS fecha,
+       (SELECT nombre FROM criterios WHERE id = ac.criterio_id) AS criterio FROM actividades ac JOIN asignaciones s ON s.id = ac.asignacion_id
      WHERE ac.id = $1 AND s.personal_id = $2`, [id, personalId]);
   if (!a) throw bad('Actividad no encontrada', 404);
   return a;
@@ -98,7 +98,8 @@ r.get('/sesiones/:id', wrap(async (req, res) => {
        LEFT JOIN sesion_alumnos sa ON sa.sesion_id = $1 AND sa.alumno_id = a.id
        WHERE i.grupo_id = $2 ORDER BY a.apellido_paterno, a.apellido_materno, a.nombres`, [sc.id, sc.grupo_id]),
     pool.query(
-      `SELECT id, tipo, nombre FROM actividades WHERE asignacion_id = $1 AND fecha = $2 ORDER BY id`,
+      `SELECT ac.id, cr.nombre AS criterio, ac.nombre FROM actividades ac LEFT JOIN criterios cr ON cr.id = ac.criterio_id
+       WHERE ac.asignacion_id = $1 AND ac.fecha = $2 ORDER BY ac.id`,
       [sc.asignacion_id, sc.fecha]),
   ]);
   res.json({ ...sc, alumnos: alumnos.rows, actividades: actividades.rows });
@@ -129,15 +130,22 @@ r.put('/sesiones/:id/alumnos/:alumnoId', wrap(async (req, res) => {
 }));
 
 // ─── Actividades: tareas, trabajos en clase, exámenes ──────────────
+// El criterio debe ser de la misma clase y sacar su calificación de actividades.
+async function criterioValido(asignacionId, criterioId) {
+  const { rows: [c] } = await pool.query(
+    `SELECT id FROM criterios WHERE id = $1 AND asignacion_id = $2 AND fuente = 'actividades'`, [criterioId, asignacionId]);
+  if (!c) throw bad('Elige un criterio de evaluación');
+  return c.id;
+}
+
 function actividad(b) {
   const a = {
-    tipo: TIPOS.includes(b.tipo) ? b.tipo : null,
+    criterio_id: int(b.criterio_id),
     nombre: txt(b.nombre, 200),
     descripcion: txt(b.descripcion),
     fecha: fecha(b.fecha) || hoyCdmx(),
     calificable: b.calificable !== false,
   };
-  if (!a.tipo) throw bad('Tipo de actividad no válido');
   if (!a.nombre) throw bad('Ponle nombre a la actividad');
   return a;
 }
@@ -145,20 +153,22 @@ function actividad(b) {
 r.get('/asignaciones/:id/actividades', wrap(async (req, res) => {
   const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
   const { rows } = await pool.query(
-    `SELECT ac.id, ac.tipo, ac.nombre, ac.descripcion, to_char(ac.fecha, 'YYYY-MM-DD') AS fecha, ac.calificable,
+    `SELECT ac.id, ac.criterio_id, cr.nombre AS criterio, ac.nombre, ac.descripcion, to_char(ac.fecha, 'YYYY-MM-DD') AS fecha, ac.calificable,
        (SELECT count(*) FROM actividad_resultados r WHERE r.actividad_id = ac.id AND r.entregado)::int AS entregadas,
        (SELECT count(*) FROM inscripciones i JOIN alumnos al ON al.id = i.alumno_id AND al.estatus = 'activo'
          WHERE i.grupo_id = $2)::int AS alumnos
-     FROM actividades ac WHERE ac.asignacion_id = $1 ORDER BY ac.fecha DESC, ac.id DESC`, [a.id, a.grupo_id]);
+     FROM actividades ac LEFT JOIN criterios cr ON cr.id = ac.criterio_id
+     WHERE ac.asignacion_id = $1 ORDER BY ac.fecha DESC, ac.id DESC`, [a.id, a.grupo_id]);
   res.json(rows);
 }));
 
 r.post('/asignaciones/:id/actividades', wrap(async (req, res) => {
   const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
   const ac = actividad(req.body);
+  await criterioValido(a.id, ac.criterio_id);
   const { rows: [row] } = await pool.query(
-    `INSERT INTO actividades (asignacion_id, tipo, nombre, descripcion, fecha, calificable)
-     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [a.id, ac.tipo, ac.nombre, ac.descripcion, ac.fecha, ac.calificable]);
+    `INSERT INTO actividades (asignacion_id, criterio_id, nombre, descripcion, fecha, calificable)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [a.id, ac.criterio_id, ac.nombre, ac.descripcion, ac.fecha, ac.calificable]);
   res.status(201).json(row);
 }));
 
@@ -177,9 +187,10 @@ r.get('/actividades/:id', wrap(async (req, res) => {
 r.put('/actividades/:id', wrap(async (req, res) => {
   const ac = await miActividad(int(req.params.id), req.usuario.personal_id);
   const n = actividad(req.body);
+  await criterioValido(ac.asignacion_id, n.criterio_id);
   await pool.query(
-    `UPDATE actividades SET tipo = $2, nombre = $3, descripcion = $4, fecha = $5, calificable = $6 WHERE id = $1`,
-    [ac.id, n.tipo, n.nombre, n.descripcion, n.fecha, n.calificable]);
+    `UPDATE actividades SET criterio_id = $2, nombre = $3, descripcion = $4, fecha = $5, calificable = $6 WHERE id = $1`,
+    [ac.id, n.criterio_id, n.nombre, n.descripcion, n.fecha, n.calificable]);
   res.json({ ok: true });
 }));
 
@@ -223,28 +234,57 @@ r.put('/actividades/:id/resultados', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// ─── Ponderaciones por clase ────────────────────────────────────────
-r.get('/asignaciones/:id/ponderaciones', wrap(async (req, res) => {
+// ─── Criterios de evaluación (libres, por clase) ───────────────────
+r.get('/asignaciones/:id/criterios', wrap(async (req, res) => {
   const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
-  res.json(await ponderacionesDe(a.id));
+  res.json(await criteriosDe(a.id));
 }));
 
-r.put('/asignaciones/:id/ponderaciones', wrap(async (req, res) => {
+// Reemplaza la lista completa: [{ id?, nombre, porcentaje, fuente }].
+// Los que no vienen se borran (si no tienen actividades).
+r.put('/asignaciones/:id/criterios', wrap(async (req, res) => {
   const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
-  const p = {};
-  for (const rb of RUBROS) {
-    const v = int(req.body[rb]) ?? 0;
-    if (v < 0 || v > 100) throw bad('Cada porcentaje va de 0 a 100');
-    p[rb] = v;
-  }
-  if (Object.values(p).reduce((x, y) => x + y, 0) !== 100) throw bad('Los porcentajes deben sumar 100%');
+  const entrada = Array.isArray(req.body.criterios) ? req.body.criterios.slice(0, 20) : [];
+  const lista = entrada.map((c) => ({
+    id: int(c.id),
+    nombre: txt(c.nombre, 60),
+    porcentaje: int(c.porcentaje) ?? 0,
+    fuente: c.fuente === 'participacion' ? 'participacion' : 'actividades',
+  }));
+  if (!lista.length) throw bad('Agrega al menos un criterio');
+  if (lista.some((c) => !c.nombre)) throw bad('Cada criterio necesita nombre');
+  if (lista.some((c) => c.porcentaje < 0 || c.porcentaje > 100)) throw bad('Cada porcentaje va de 0 a 100');
+  if (lista.reduce((x, c) => x + c.porcentaje, 0) !== 100) throw bad('Los porcentajes deben sumar 100%');
+  if (lista.filter((c) => c.fuente === 'participacion').length > 1) throw bad('Solo puede haber un criterio de participaciones');
+  const nombres = lista.map((c) => c.nombre.toLowerCase());
+  if (new Set(nombres).size !== nombres.length) throw bad('Hay criterios con el mismo nombre');
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    for (const rb of RUBROS) {
-      await client.query(
-        `INSERT INTO ponderaciones (asignacion_id, rubro, porcentaje) VALUES ($1,$2,$3)
-         ON CONFLICT (asignacion_id, rubro) DO UPDATE SET porcentaje = EXCLUDED.porcentaje`, [a.id, rb, p[rb]]);
+    await client.query('SELECT pg_advisory_xact_lock(4207, $1)', [a.id]);
+    const { rows: actuales } = await client.query(
+      `SELECT c.id, c.nombre, c.fuente, (SELECT count(*) FROM actividades a WHERE a.criterio_id = c.id)::int AS actividades
+       FROM criterios c WHERE c.asignacion_id = $1`, [a.id]);
+    const porId = new Map(actuales.map((c) => [c.id, c]));
+    const quedan = new Set(lista.filter((c) => c.id && porId.has(c.id)).map((c) => c.id));
+    for (const c of actuales) {
+      if (quedan.has(c.id)) continue;
+      if (c.actividades) throw bad(`"${c.nombre}" tiene ${c.actividades} actividades: muévelas a otro criterio antes de quitarlo`);
+      await client.query('DELETE FROM criterios WHERE id = $1', [c.id]);
+    }
+    for (const [i, c] of lista.entries()) {
+      const previo = c.id && porId.get(c.id);
+      if (previo) {
+        if (previo.fuente !== c.fuente && previo.actividades) throw bad(`"${previo.nombre}" tiene actividades: no puede pasar a participaciones`);
+        await client.query(
+          'UPDATE criterios SET nombre = $2, porcentaje = $3, fuente = $4, orden = $5 WHERE id = $1',
+          [c.id, c.nombre, c.porcentaje, c.fuente, i + 1]);
+      } else {
+        await client.query(
+          'INSERT INTO criterios (asignacion_id, nombre, porcentaje, fuente, orden) VALUES ($1,$2,$3,$4,$5)',
+          [a.id, c.nombre, c.porcentaje, c.fuente, i + 1]);
+      }
     }
     await client.query('COMMIT');
   } catch (err) {
@@ -253,7 +293,7 @@ r.put('/asignaciones/:id/ponderaciones', wrap(async (req, res) => {
   } finally {
     client.release();
   }
-  res.json(p);
+  res.json(await criteriosDe(a.id));
 }));
 
 // ─── Reporte de evaluación ──────────────────────────────────────────

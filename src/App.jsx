@@ -422,7 +422,7 @@ function AppContent() {
               )}
 
               {activeTab === 'evaluacion' && (
-                <Evaluacion group={currentGroup} showToast={showToast} />
+                <Evaluacion group={currentGroup} groups={currentTeacherGroups} onSelectGroup={setSelectedGroupId} showToast={showToast} />
               )}
 
               {activeTab === 'reports' && (
