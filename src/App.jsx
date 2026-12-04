@@ -127,6 +127,28 @@ function AppContent() {
 
   const lastDetectedGroupRef = useRef(null);
   const [cambioPendiente, setCambioPendiente] = useState(null);
+
+  // Avisos de cierre de periodo (fecha límite para cerrar y firmar).
+  const [avisosCierre, setAvisosCierre] = useState([]);
+  const [irASeccion, setIrASeccion] = useState(null);
+  useEffect(() => {
+    if (!currentUser) return undefined;
+    const cargar = () => evaluacionApi.avisosCierre().then(setAvisosCierre).catch(() => {});
+    cargar();
+    const t = setInterval(cargar, 30 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [currentUser, activeTab]); // al cambiar de pestaña, por si ya cerró alguna clase
+  const claveAviso = (a) => `edunem:aviso-cierre:${a.periodo_id}:${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })}`;
+  const avisoVisible = avisosCierre.find((a) => {
+    try { return !localStorage.getItem(claveAviso(a)); } catch { return true; }
+  });
+  const textoAviso = (a) => {
+    const fin = new Date(`${a.fin}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+    const cuando = a.dias > 1 ? `cierra en ${a.dias} días (${fin})` : a.dias === 1 ? `cierra mañana (${fin})`
+      : a.dias === 0 ? 'cierra hoy' : `cerró el ${fin}`;
+    const n = a.pendientes.length;
+    return `${a.periodo} ${cuando}. ${n === 1 ? `Falta cerrar y firmar ${a.pendientes[0].clase}` : `Faltan ${n} clases por cerrar y firmar`}.`;
+  };
   useEffect(() => {
     const interval = setInterval(() => {
       if (!currentUser || groups.length === 0) return;
@@ -393,6 +415,25 @@ function AppContent() {
         currentUser={currentUser}
       />
 
+      {activeRole === 'teacher' && avisoVisible && (
+        <View style={[styles.avisoCierre, { backgroundColor: avisoVisible.dias < 0 ? activeThemeObj.colors.bgDanger : activeThemeObj.colors.bgWarn || '#fef3c7', borderColor: avisoVisible.dias < 0 ? activeThemeObj.colors.danger : activeThemeObj.colors.warn }]}>
+          <TouchableOpacity style={{ flex: 1 }} onPress={() => {
+            const primera = avisoVisible.pendientes[0];
+            if (primera) setSelectedGroupId(`asig-${primera.asignacion_id}`);
+            setIrASeccion({ seccion: 'promedios', n: Date.now() });
+            setActiveTab('evaluacion');
+          }}>
+            <Text style={[styles.avisoTexto, { color: activeThemeObj.colors.textMain }]}>⏰ {textoAviso(avisoVisible)}</Text>
+            <Text style={[styles.avisoLink, { color: activeThemeObj.colors.primary }]}>Ir a Promedios →</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityLabel="Ocultar aviso por hoy" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            onPress={() => { try { localStorage.setItem(claveAviso(avisoVisible), '1'); } catch { /* sin almacenamiento */ } setAvisosCierre((l) => [...l]); }}>
+            <Icon name="x" size={16} color={activeThemeObj.colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+      )}
+
+
       {/* Main View Area */}
       {isMobileRole ? (
         <View style={styles.mobileArea}>
@@ -445,7 +486,7 @@ function AppContent() {
               )}
 
               {activeTab === 'evaluacion' && (
-                <Evaluacion group={currentGroup} groups={currentTeacherGroups} onSelectGroup={setSelectedGroupId} showToast={showToast} />
+                <Evaluacion group={currentGroup} groups={currentTeacherGroups} onSelectGroup={setSelectedGroupId} showToast={showToast} irASeccion={irASeccion} />
               )}
 
               {activeTab === 'reports' && (
@@ -629,6 +670,9 @@ function AppContent() {
 
 const styles = StyleSheet.create({
   llena: { flex: 1, height: '100%' },
+  avisoCierre: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginHorizontal: 12, marginTop: 8, padding: 10, borderRadius: 12, borderWidth: 1 },
+  avisoTexto: { fontSize: 13, fontWeight: '600' },
+  avisoLink: { fontSize: 12, fontWeight: '700', marginTop: 4 },
   cambioBanner: {
     position: 'absolute', top: 64, left: 12, right: 12, zIndex: 50,
     borderWidth: 1, borderRadius: 14, padding: 12,

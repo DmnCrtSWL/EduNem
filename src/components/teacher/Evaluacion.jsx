@@ -36,7 +36,7 @@ function useCarga(fn, deps) {
   return { ...estado, recargar };
 }
 
-export default function Evaluacion({ group, groups, onSelectGroup, showToast }) {
+export default function Evaluacion({ group, groups, onSelectGroup, showToast, irASeccion }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const asig = Number(String(group?.id || '').replace('asig-', ''));
@@ -44,6 +44,7 @@ export default function Evaluacion({ group, groups, onSelectGroup, showToast }) 
   const [detalle, setDetalle] = useState(null); // { tipo: 'alumno'|'actividad'|'sesion'|'nueva', id }
 
   useEffect(() => { setDetalle(null); }, [asig]);
+  useEffect(() => { if (irASeccion) { setSeccion(irASeccion.seccion); setDetalle(null); } }, [irASeccion]);
 
   if (!group || !asig) {
     return <Text style={[s.vacio, { color: c.textMuted }]}>Selecciona una clase.</Text>;

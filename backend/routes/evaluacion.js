@@ -336,6 +336,24 @@ async function cierreDe(asignacionId, periodoId) {
   return c || null;
 }
 
+// Avisos: periodos que terminan en los próximos 7 días (o terminaron hace
+// menos de 14) con clases del docente sin cerrar y firmar.
+r.get('/avisos-cierre', wrap(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT p.id AS periodo_id, p.nombre AS periodo, to_char(p.fin, 'YYYY-MM-DD') AS fin,
+       (p.fin - $2::date) AS dias,
+       json_agg(json_build_object('asignacion_id', s.id, 'clase', g.grado || '°' || g.letra || ' · ' || m.nombre)
+                ORDER BY g.grado, g.letra) AS pendientes
+     FROM asignaciones s
+     JOIN grupos g ON g.id = s.grupo_id JOIN ciclos_escolares c ON c.id = g.ciclo_id AND c.activo
+     JOIN materias m ON m.id = s.materia_id
+     JOIN periodos p ON p.ciclo_id = g.ciclo_id AND p.fin BETWEEN $2::date - 14 AND $2::date + 7
+     LEFT JOIN cierres ci ON ci.asignacion_id = s.id AND ci.periodo_id = p.id
+     WHERE s.personal_id = $1 AND ci.asignacion_id IS NULL
+     GROUP BY p.id ORDER BY p.fin`, [req.usuario.personal_id, hoyCdmx()]);
+  res.json(rows);
+}));
+
 // Cerrar y firmar: guarda la copia oficial de las calificaciones del periodo.
 r.post('/asignaciones/:id/cierres', wrap(async (req, res) => {
   const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
