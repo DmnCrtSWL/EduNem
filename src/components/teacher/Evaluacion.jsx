@@ -9,6 +9,7 @@ import { evaluacionApi as api } from '../../lib/sesion';
 
 const SECCIONES = [
   ['reporte', 'Reporte'],
+  ['promedios', 'Promedios'],
   ['actividades', 'Actividades'],
   ['clases', 'Clases'],
   ['criterios', 'Criterios'],
@@ -55,6 +56,7 @@ export default function Evaluacion({ group, groups, onSelectGroup, showToast }) 
   else if (detalle?.tipo === 'nueva') cuerpo = <FormActividad {...comun} actividad={detalle.actividad} />;
   else if (detalle?.tipo === 'sesion') cuerpo = <DetalleSesion {...comun} id={detalle.id} />;
   else if (seccion === 'reporte') cuerpo = <Reporte {...comun} />;
+  else if (seccion === 'promedios') cuerpo = <Promedios {...comun} />;
   else if (seccion === 'actividades') cuerpo = <Actividades {...comun} />;
   else if (seccion === 'clases') cuerpo = <Clases {...comun} />;
   else cuerpo = <Criterios {...comun} />;
@@ -171,6 +173,105 @@ function Reporte({ asig, c, abrir }) {
           <Calif valor={a.final} c={c} />
         </TouchableOpacity>
       ))}
+    </View>
+  );
+}
+
+// ─── Promedios ──────────────────────────────────────────────────────
+// Tabla de alumnos × criterios con el final. Cualquier valor se puede
+// corregir a mano (evidencias fuera de la app); se marca con • y se
+// puede volver al calculado.
+function Promedios({ asig, c, showToast }) {
+  const [periodo, setPeriodo] = useState(undefined);
+  const carga = useCarga(() => api.evaluacion(asig, { periodo }), [asig, periodo]);
+  const d = carga.datos;
+  const [edita, setEdita] = useState(null); // { alumno, nombre, criterio, etiqueta, valor, calculado, ajustado }
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => {
+    if (periodo !== undefined || !d) return;
+    const enCurso = d.periodos.find((p) => p.inicio <= hoy() && hoy() <= p.fin);
+    setPeriodo(enCurso ? enCurso.id : null);
+  }, [d, periodo]);
+  if (!d) return <Estado carga={carga} c={c} />;
+
+  const guardar = async (valor) => {
+    if (valor !== null) {
+      const n = Number(String(valor).replace(',', '.'));
+      if (String(valor).trim() === '' || !Number.isFinite(n) || n < 0 || n > 10) {
+        return showToast?.('Escribe una calificación de 0 a 10', 'warning');
+      }
+      valor = n;
+    }
+    setGuardando(true);
+    try {
+      await api.ajustar(asig, { periodo: periodo ?? null, alumno: edita.alumno, criterio: edita.criterio, valor });
+      setEdita(null);
+      carga.recargar();
+      showToast?.(valor === null ? 'Se usa de nuevo el valor calculado' : '✓ Calificación ajustada');
+    } catch (err) {
+      showToast?.(err.message, 'warning');
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const ANCHO = 50;
+  const celda = (a, valor, ajustado, extra) => (
+    <TouchableOpacity key={extra.criterio ?? 'final'} onPress={() => setEdita({ alumno: a.alumno_id, nombre: titulo(a.nombre), valor: valor == null ? '' : String(valor), ...extra, ajustado })}
+      style={[s.pCelda, { width: ANCHO }]}>
+      <Text style={[s.pValor, { color: valor == null ? c.textMuted : valor >= 8 ? c.ok : valor >= 6 ? c.warn : c.danger, fontWeight: extra.criterio == null ? '800' : '600' }]}>
+        {fmt(valor)}{ajustado ? '•' : ''}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  return (
+    <View>
+      <SelectorPeriodo periodos={d.periodos} valor={periodo ?? null} onChange={setPeriodo} c={c} />
+      <Text style={[s.nota, { color: c.textMuted }]}>
+        Toca una calificación para corregirla. • = ajustada a mano.
+      </Text>
+      {edita && (
+        <View style={[s.pEditor, { backgroundColor: c.bgRow, borderColor: c.primary }]}>
+          <Text style={[s.filaTitulo, { color: c.textMain }]} numberOfLines={1}>{edita.nombre}</Text>
+          <Text style={[s.filaSub, { color: c.textMuted }]}>
+            {edita.etiqueta} · calculado: {fmt(edita.calculado)}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+            <TextInput autoFocus keyboardType="decimal-pad" value={edita.valor} onChangeText={(v) => setEdita((e) => ({ ...e, valor: v }))}
+              onSubmitEditing={() => guardar(edita.valor)}
+              style={[s.input, { flex: 0, width: 80, color: c.textMain, borderColor: c.borderLight, backgroundColor: c.bgApp, textAlign: 'center' }]} />
+            <Boton c={c} label="Guardar" onPress={() => guardar(edita.valor)} disabled={guardando} />
+            <TouchableOpacity onPress={() => setEdita(null)}><Text style={[s.link, { color: c.textMuted }]}>Cancelar</Text></TouchableOpacity>
+          </View>
+          {edita.ajustado && (
+            <TouchableOpacity onPress={() => guardar(null)} disabled={guardando}>
+              <Text style={[s.link, { color: c.primary, marginTop: 8 }]}>Volver al calculado ({fmt(edita.calculado)})</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+      <ScrollView horizontal showsHorizontalScrollIndicator>
+        <View>
+          <View style={[s.pFila, { borderColor: c.borderLight }]}>
+            <Text style={[s.pNombre, s.pCab, { color: c.textMuted }]}>Alumno</Text>
+            <Text style={[s.pCab, { width: ANCHO, textAlign: 'center', color: c.textMain }]}>Final</Text>
+            {d.criterios.map((cr) => (
+              <Text key={cr.id} style={[s.pCab, { width: ANCHO, textAlign: 'center', color: c.textMuted }]} numberOfLines={2}>
+                {corto(cr.nombre)}{'\n'}{cr.porcentaje}%
+              </Text>
+            ))}
+          </View>
+          {d.alumnos.map((a, i) => (
+            <View key={a.alumno_id} style={[s.pFila, { borderColor: c.borderLight, backgroundColor: i % 2 ? c.bgApp : c.bgRow }]}>
+              <Text style={[s.pNombre, { color: c.textMain }]} numberOfLines={1}>{i + 1}. {titulo(a.nombre)}</Text>
+              {celda(a, a.final, a.final_ajustado, { criterio: null, etiqueta: 'Calificación final', calculado: a.final_calculado })}
+              {d.criterios.map((cr, k) => celda(a, a.rubros[k].promedio, a.rubros[k].ajustado,
+                { criterio: cr.id, etiqueta: `${cr.nombre} (${cr.porcentaje}%)`, calculado: a.rubros[k].calculado }))}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
     </View>
   );
 }
@@ -601,6 +702,12 @@ function Criterios({ asig, c, showToast }) {
 }
 
 const s = StyleSheet.create({
+  pFila: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, minHeight: 40 },
+  pNombre: { width: 128, fontSize: 13, paddingHorizontal: 6 },
+  pCab: { fontSize: 11, fontWeight: '700', paddingVertical: 6 },
+  pCelda: { alignItems: 'center', justifyContent: 'center', paddingVertical: 10 },
+  pValor: { fontSize: 14 },
+  pEditor: { borderWidth: 1.5, borderRadius: 12, padding: 12, marginBottom: 10 },
   contenedor: { flex: 1 },
   encabezado: { padding: 12, borderBottomWidth: 1, gap: 8 },
   titulo: { fontSize: 15, fontWeight: '800' },

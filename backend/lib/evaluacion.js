@@ -57,8 +57,13 @@ const redondea = (n) => (n == null ? null : Math.round(n * 10) / 10);
  * Calcula la evaluación de todos los alumnos de la asignación entre `desde`
  * y `hasta` (AAAA-MM-DD, ambos opcionales). Si se da `alumnoId`, solo ese.
  */
-export async function evaluacionClase(asignacionId, { desde = null, hasta = null, alumnoId = null } = {}) {
+export async function evaluacionClase(asignacionId, { desde = null, hasta = null, alumnoId = null, periodoId = 0 } = {}) {
   const criterios = await criteriosDe(asignacionId);
+  // Ajustes manuales del docente: "alumno:criterio" -> valor (criterio 0 = final).
+  const { rows: filasAjuste } = await pool.query(
+    `SELECT alumno_id, criterio_id, valor::float AS valor FROM ajustes_promedio
+     WHERE asignacion_id = $1 AND periodo_id = $2`, [asignacionId, periodoId || 0]);
+  const ajustes = new Map(filasAjuste.map((x) => [`${x.alumno_id}:${x.criterio_id}`, x.valor]));
   const rango = [asignacionId, desde, hasta];
   const [alumnos, sesiones, actividades, totales] = await Promise.all([
     pool.query(
@@ -127,6 +132,13 @@ export async function evaluacionClase(asignacionId, { desde = null, hasta = null
         detalle,
       };
     });
+    // El valor que escribe el docente reemplaza al calculado (se conserva este).
+    for (const r of rubros) {
+      const aj = ajustes.get(`${a.id}:${r.criterio_id}`);
+      r.calculado = r.promedio;
+      r.ajustado = aj != null;
+      if (aj != null) r.promedio = aj;
+    }
     // Final ponderado: solo cuentan los criterios que tienen algo registrado.
     let acum = 0;
     let pesos = 0;
@@ -141,7 +153,9 @@ export async function evaluacionClase(asignacionId, { desde = null, hasta = null
       alumno_id: a.id,
       matricula: a.matricula,
       nombre: `${a.apellido_paterno} ${a.apellido_materno}`.trim() + `, ${a.nombres}`,
-      final: pesos ? redondea(acum / pesos) : null,
+      final: ajustes.get(`${a.id}:0`) ?? (pesos ? redondea(acum / pesos) : null),
+      final_calculado: pesos ? redondea(acum / pesos) : null,
+      final_ajustado: ajustes.has(`${a.id}:0`),
       rubros,
       asistencia: {
         clases: total_sesiones,

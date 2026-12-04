@@ -198,6 +198,7 @@ export const evaluacionApi = {
   guardarResultados: (id, resultados) => pedir('PUT', `/api/app/actividades/${id}/resultados`, { resultados }),
   criterios: (asig) => pedir('GET', `/api/app/asignaciones/${asig}/criterios`),
   guardarCriterios: (asig, criterios) => pedir('PUT', `/api/app/asignaciones/${asig}/criterios`, { criterios }),
+  ajustar: (asig, datos) => pedir('PUT', `/api/app/asignaciones/${asig}/ajustes`, datos),
   evaluacion: (asig, { periodo, alumno } = {}) => {
     const q = new URLSearchParams();
     if (periodo) q.set('periodo', periodo);

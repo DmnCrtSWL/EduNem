@@ -331,3 +331,15 @@ BEGIN
    WHERE a.criterio_id IS NULL AND c.asignacion_id = a.asignacion_id
      AND c.nombre = CASE a.tipo WHEN 'tarea' THEN 'Tareas' WHEN 'trabajo' THEN 'Trabajos en clase' ELSE 'Exámenes' END;
 END $$;
+
+-- Ajustes manuales del docente sobre los promedios calculados (evidencias que
+-- no están en la app). periodo_id 0 = todo el ciclo; criterio_id 0 = final.
+CREATE TABLE IF NOT EXISTS ajustes_promedio (
+  asignacion_id  integer NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+  periodo_id     integer NOT NULL DEFAULT 0,
+  alumno_id      integer NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE,
+  criterio_id    integer NOT NULL DEFAULT 0,
+  valor          numeric(4,1) NOT NULL CHECK (valor BETWEEN 0 AND 10),
+  actualizado    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (asignacion_id, periodo_id, alumno_id, criterio_id)
+);

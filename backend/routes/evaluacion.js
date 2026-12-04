@@ -303,8 +303,37 @@ r.get('/asignaciones/:id/evaluacion', wrap(async (req, res) => {
   const periodos = await periodosDe(a.id);
   const periodo = periodos.find((p) => p.id === int(req.query.periodo)) || null;
   const alumnoId = int(req.query.alumno);
-  const ev = await evaluacionClase(a.id, { desde: periodo?.inicio, hasta: periodo?.fin, alumnoId });
+  const ev = await evaluacionClase(a.id, { desde: periodo?.inicio, hasta: periodo?.fin, alumnoId, periodoId: periodo?.id || 0 });
   res.json({ ...ev, periodos, periodo });
+}));
+
+// Ajuste manual de un promedio. criterio null = calificación final;
+// valor null = quitar el ajuste y volver al calculado.
+r.put('/asignaciones/:id/ajustes', wrap(async (req, res) => {
+  const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
+  const { periodo = null, alumno, criterio = null, valor = null } = req.body || {};
+  const periodoId = periodo == null ? 0 : int(periodo);
+  if (periodoId && !(await periodosDe(a.id)).some((p) => p.id === periodoId)) throw bad('Periodo no válido');
+  const criterioId = criterio == null ? 0 : int(criterio);
+  if (criterioId && !(await criteriosDe(a.id)).some((c) => c.id === criterioId)) throw bad('Criterio no válido');
+  const { rows: [ins] } = await pool.query(
+    'SELECT 1 FROM inscripciones WHERE grupo_id = $1 AND alumno_id = $2', [a.grupo_id, int(alumno)]);
+  if (!ins) throw bad('El alumno no es de este grupo');
+  if (valor === null || valor === '') {
+    await pool.query(
+      'DELETE FROM ajustes_promedio WHERE asignacion_id=$1 AND periodo_id=$2 AND alumno_id=$3 AND criterio_id=$4',
+      [a.id, periodoId, int(alumno), criterioId]);
+  } else {
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n < 0 || n > 10) throw bad('La calificación va de 0 a 10');
+    await pool.query(
+      `INSERT INTO ajustes_promedio (asignacion_id, periodo_id, alumno_id, criterio_id, valor)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (asignacion_id, periodo_id, alumno_id, criterio_id)
+       DO UPDATE SET valor = EXCLUDED.valor, actualizado = now()`,
+      [a.id, periodoId, int(alumno), criterioId, Math.round(n * 10) / 10]);
+  }
+  res.json({ ok: true });
 }));
 
 r.use((err, _req, res, next) => {
