@@ -58,8 +58,8 @@ export function NombreFields({ value, onChange, autoFocus }: {
 
 export const nombreVacio: Nombre = { apellido_paterno: '', apellido_materno: '', nombres: '' }
 
-export function ConfirmDelete({ open, onOpenChange, title, description, onConfirm }: {
-  open: boolean; onOpenChange: (o: boolean) => void; title: string; description: string; onConfirm: () => void
+export function ConfirmDelete({ open, onOpenChange, title, description, onConfirm, confirmLabel = 'Eliminar' }: {
+  open: boolean; onOpenChange: (o: boolean) => void; title: string; description: string; onConfirm: () => void; confirmLabel?: string
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -70,7 +70,7 @@ export function ConfirmDelete({ open, onOpenChange, title, description, onConfir
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancelar</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm}>Eliminar</AlertDialogAction>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

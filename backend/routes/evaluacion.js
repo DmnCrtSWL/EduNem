@@ -23,6 +23,20 @@ async function miAsignacion(asignacionId, personalId) {
   return a;
 }
 
+// Si la fecha cae en un periodo que el docente ya cerró, no se puede editar.
+async function cierreEn(asignacionId, dia) {
+  const { rows: [c] } = await pool.query(
+    `SELECT p.nombre FROM cierres c JOIN periodos p ON p.id = c.periodo_id
+     WHERE c.asignacion_id = $1 AND $2::date BETWEEN p.inicio AND p.fin`, [asignacionId, dia]);
+  return c?.nombre || null;
+}
+async function exigeAbierto(asignacionId, ...dias) {
+  for (const d of dias) {
+    const nombre = d && (await cierreEn(asignacionId, d));
+    if (nombre) throw bad(`${nombre} ya está cerrado y enviado a Dirección. Pide que lo reabran para hacer cambios.`, 409);
+  }
+}
+
 async function miActividad(id, personalId) {
   const { rows: [a] } = await pool.query(
     `SELECT ac.*, to_char(ac.fecha, 'YYYY-MM-DD') AS fecha,
@@ -55,6 +69,8 @@ export async function aplicarASesion(e, personalId) {
   const asignacionId = Number(e.asignacion_id);
   const alumnoId = Number(e.alumno_id);
   const valor = e.datos?.valor;
+  // La bitácora siempre se guarda; el periodo cerrado solo no cambia su resumen.
+  if (e.fecha && (await cierreEn(asignacionId, e.fecha))) return;
   if (e.tipo === 'asistencia' && ASISTENCIAS.includes(valor)) {
     const sid = await asegurarSesion(asignacionId, e.fecha, personalId);
     await pool.query(
@@ -117,6 +133,7 @@ r.put('/sesiones/:id/alumnos/:alumnoId', wrap(async (req, res) => {
   const alumnoId = int(req.params.alumnoId);
   const { rows: [ins] } = await pool.query('SELECT 1 FROM inscripciones WHERE grupo_id = $1 AND alumno_id = $2', [sc.grupo_id, alumnoId]);
   if (!ins) throw bad('El alumno no está en este grupo');
+  await exigeAbierto(sc.asignacion_id, sc.fecha);
   const asistencia = ASISTENCIAS.includes(req.body.asistencia) ? req.body.asistencia : null;
   const part = int(req.body.participaciones);
   if (part != null && (part < 0 || part > 99)) throw bad('Participaciones fuera de rango');
@@ -166,6 +183,7 @@ r.post('/asignaciones/:id/actividades', wrap(async (req, res) => {
   const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
   const ac = actividad(req.body);
   await criterioValido(a.id, ac.criterio_id);
+  await exigeAbierto(a.id, ac.fecha);
   const { rows: [row] } = await pool.query(
     `INSERT INTO actividades (asignacion_id, criterio_id, nombre, descripcion, fecha, calificable)
      VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [a.id, ac.criterio_id, ac.nombre, ac.descripcion, ac.fecha, ac.calificable]);
@@ -188,6 +206,7 @@ r.put('/actividades/:id', wrap(async (req, res) => {
   const ac = await miActividad(int(req.params.id), req.usuario.personal_id);
   const n = actividad(req.body);
   await criterioValido(ac.asignacion_id, n.criterio_id);
+  await exigeAbierto(ac.asignacion_id, ac.fecha, n.fecha);
   await pool.query(
     `UPDATE actividades SET criterio_id = $2, nombre = $3, descripcion = $4, fecha = $5, calificable = $6 WHERE id = $1`,
     [ac.id, n.criterio_id, n.nombre, n.descripcion, n.fecha, n.calificable]);
@@ -196,6 +215,7 @@ r.put('/actividades/:id', wrap(async (req, res) => {
 
 r.delete('/actividades/:id', wrap(async (req, res) => {
   const ac = await miActividad(int(req.params.id), req.usuario.personal_id);
+  await exigeAbierto(ac.asignacion_id, ac.fecha);
   await pool.query('DELETE FROM actividades WHERE id = $1', [ac.id]);
   res.status(204).end();
 }));
@@ -203,6 +223,7 @@ r.delete('/actividades/:id', wrap(async (req, res) => {
 // Marca quién entregó y su calificación: [{ alumno_id, entregado, calificacion }].
 r.put('/actividades/:id/resultados', wrap(async (req, res) => {
   const ac = await miActividad(int(req.params.id), req.usuario.personal_id);
+  await exigeAbierto(ac.asignacion_id, ac.fecha);
   const lista = Array.isArray(req.body.resultados) ? req.body.resultados.slice(0, 200) : [];
   const { rows: grupo } = await pool.query(
     `SELECT i.alumno_id FROM asignaciones s JOIN inscripciones i ON i.grupo_id = s.grupo_id WHERE s.id = $1`, [ac.asignacion_id]);
@@ -304,7 +325,34 @@ r.get('/asignaciones/:id/evaluacion', wrap(async (req, res) => {
   const periodo = periodos.find((p) => p.id === int(req.query.periodo)) || null;
   const alumnoId = int(req.query.alumno);
   const ev = await evaluacionClase(a.id, { desde: periodo?.inicio, hasta: periodo?.fin, alumnoId, periodoId: periodo?.id || 0 });
-  res.json({ ...ev, periodos, periodo });
+  res.json({ ...ev, periodos, periodo, cierre: periodo ? await cierreDe(a.id, periodo.id) : null });
+}));
+
+async function cierreDe(asignacionId, periodoId) {
+  const { rows: [c] } = await pool.query(
+    `SELECT c.cerrado_en, trim(p.nombres || ' ' || p.apellido_paterno || ' ' || p.apellido_materno) AS cerrado_por
+     FROM cierres c LEFT JOIN personal p ON p.id = c.cerrado_por
+     WHERE c.asignacion_id = $1 AND c.periodo_id = $2`, [asignacionId, periodoId]);
+  return c || null;
+}
+
+// Cerrar y firmar: guarda la copia oficial de las calificaciones del periodo.
+r.post('/asignaciones/:id/cierres', wrap(async (req, res) => {
+  const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
+  const periodo = (await periodosDe(a.id)).find((p) => p.id === int(req.body.periodo));
+  if (!periodo) throw bad('Elige el periodo que vas a cerrar');
+  if (periodo.inicio > hoyCdmx()) throw bad('El periodo todavía no empieza');
+  const ev = await evaluacionClase(a.id, { desde: periodo.inicio, hasta: periodo.fin, periodoId: periodo.id });
+  const sinFinal = ev.alumnos.filter((x) => x.final == null).length;
+  if (sinFinal && !req.body.confirmarIncompletos) {
+    throw bad(`${sinFinal} ${sinFinal === 1 ? 'alumno no tiene' : 'alumnos no tienen'} calificación final.`, 422);
+  }
+  const { rowCount } = await pool.query(
+    `INSERT INTO cierres (asignacion_id, periodo_id, cerrado_por, calificaciones)
+     VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+    [a.id, periodo.id, req.usuario.personal_id, JSON.stringify({ criterios: ev.criterios, alumnos: ev.alumnos })]);
+  if (!rowCount) throw bad(`${periodo.nombre} ya estaba cerrado`, 409);
+  res.status(201).json(await cierreDe(a.id, periodo.id));
 }));
 
 // Ajuste manual de un promedio. criterio null = calificación final;
@@ -313,7 +361,9 @@ r.put('/asignaciones/:id/ajustes', wrap(async (req, res) => {
   const a = await miAsignacion(int(req.params.id), req.usuario.personal_id);
   const { periodo = null, alumno, criterio = null, valor = null } = req.body || {};
   const periodoId = periodo == null ? 0 : int(periodo);
-  if (periodoId && !(await periodosDe(a.id)).some((p) => p.id === periodoId)) throw bad('Periodo no válido');
+  const per = periodoId ? (await periodosDe(a.id)).find((p) => p.id === periodoId) : null;
+  if (periodoId && !per) throw bad('Periodo no válido');
+  if (per && (await cierreDe(a.id, per.id))) throw bad(`${per.nombre} ya está cerrado y enviado a Dirección.`, 409);
   const criterioId = criterio == null ? 0 : int(criterio);
   if (criterioId && !(await criteriosDe(a.id)).some((c) => c.id === criterioId)) throw bad('Criterio no válido');
   const { rows: [ins] } = await pool.query(

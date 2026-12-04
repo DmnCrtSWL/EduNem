@@ -187,12 +187,30 @@ function Promedios({ asig, c, showToast }) {
   const d = carga.datos;
   const [edita, setEdita] = useState(null); // { alumno, nombre, criterio, etiqueta, valor, calculado, ajustado }
   const [guardando, setGuardando] = useState(false);
+  const [cerrando, setCerrando] = useState(null); // null | { aviso }
   useEffect(() => {
     if (periodo !== undefined || !d) return;
     const enCurso = d.periodos.find((p) => p.inicio <= hoy() && hoy() <= p.fin);
     setPeriodo(enCurso ? enCurso.id : null);
   }, [d, periodo]);
+  useEffect(() => { setCerrando(null); setEdita(null); }, [periodo]);
   if (!d) return <Estado carga={carga} c={c} />;
+  const cerrado = !!d.cierre;
+
+  const cerrar = async (confirmarIncompletos) => {
+    setGuardando(true);
+    try {
+      await api.cerrarPeriodo(asig, { periodo, confirmarIncompletos });
+      setCerrando(null);
+      carga.recargar();
+      showToast?.(`✓ ${d.periodo.nombre} cerrado y enviado a Dirección`);
+    } catch (err) {
+      if (err.status === 422) setCerrando({ aviso: err.message });
+      else showToast?.(err.message, 'warning');
+    } finally {
+      setGuardando(false);
+    }
+  };
 
   const guardar = async (valor) => {
     if (valor !== null) {
@@ -217,7 +235,7 @@ function Promedios({ asig, c, showToast }) {
 
   const ANCHO = 50;
   const celda = (a, valor, ajustado, extra) => (
-    <TouchableOpacity key={extra.criterio ?? 'final'} onPress={() => setEdita({ alumno: a.alumno_id, nombre: titulo(a.nombre), valor: valor == null ? '' : String(valor), ...extra, ajustado })}
+    <TouchableOpacity key={extra.criterio ?? 'final'} disabled={cerrado} onPress={() => setEdita({ alumno: a.alumno_id, nombre: titulo(a.nombre), valor: valor == null ? '' : String(valor), ...extra, ajustado })}
       style={[s.pCelda, { width: ANCHO }]}>
       <Text style={[s.pValor, { color: valor == null ? c.textMuted : valor >= 8 ? c.ok : valor >= 6 ? c.warn : c.danger, fontWeight: extra.criterio == null ? '800' : '600' }]}>
         {fmt(valor)}{ajustado ? '•' : ''}
@@ -228,9 +246,39 @@ function Promedios({ asig, c, showToast }) {
   return (
     <View>
       <SelectorPeriodo periodos={d.periodos} valor={periodo ?? null} onChange={setPeriodo} c={c} />
-      <Text style={[s.nota, { color: c.textMuted }]}>
-        Toca una calificación para corregirla. • = ajustada a mano.
-      </Text>
+      {cerrado ? (
+        <View style={[s.pEditor, { borderColor: c.ok, backgroundColor: c.bgOk }]}>
+          <Text style={[s.filaTitulo, { color: c.ok }]}>✓ {d.periodo.nombre} cerrado y firmado</Text>
+          <Text style={[s.filaSub, { color: c.textMain }]}>
+            Por {d.cierre.cerrado_por} el {new Date(d.cierre.cerrado_en).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} · Enviado a Dirección; para cambiar algo, Dirección debe reabrirlo.
+          </Text>
+        </View>
+      ) : (
+        <Text style={[s.nota, { color: c.textMuted }]}>
+          Toca una calificación para corregirla. • = ajustada a mano.
+        </Text>
+      )}
+      {!cerrado && d.periodo && !cerrando && (
+        <Boton c={c} variante="secundario" icon="check" label={`Cerrar y firmar ${d.periodo.nombre}`} onPress={() => setCerrando({})} />
+      )}
+      {!cerrado && !d.periodo && d.periodos.length > 0 && (
+        <Text style={[s.nota, { color: c.textMuted }]}>Para cerrar y enviar a Dirección, elige un periodo.</Text>
+      )}
+      {cerrando && (
+        <View style={[s.pEditor, { borderColor: c.primary, backgroundColor: c.bgRow }]}>
+          <Text style={[s.filaTitulo, { color: c.textMain }]}>¿Cerrar y firmar {d.periodo.nombre}?</Text>
+          <Text style={[s.filaSub, { color: c.textMuted, marginTop: 4 }]}>
+            Las calificaciones quedan como están en esta tabla y se envían a Dirección con tu nombre. Ya no podrás cambiar actividades, clases ni promedios de este periodo, salvo que Dirección lo reabra.
+          </Text>
+          {cerrando.aviso && (
+            <Text style={[s.filaSub, { color: c.danger, marginTop: 6 }]}>{cerrando.aviso} ¿Cerrar de todos modos?</Text>
+          )}
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' }}>
+            <Boton c={c} label={cerrando.aviso ? 'Cerrar de todos modos' : 'Cerrar y firmar'} disabled={guardando} onPress={() => cerrar(!!cerrando.aviso)} />
+            <TouchableOpacity onPress={() => setCerrando(null)}><Text style={[s.link, { color: c.textMuted }]}>Cancelar</Text></TouchableOpacity>
+          </View>
+        </View>
+      )}
       {edita && (
         <View style={[s.pEditor, { backgroundColor: c.bgRow, borderColor: c.primary }]}>
           <Text style={[s.filaTitulo, { color: c.textMain }]} numberOfLines={1}>{edita.nombre}</Text>

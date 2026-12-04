@@ -343,3 +343,14 @@ CREATE TABLE IF NOT EXISTS ajustes_promedio (
   actualizado    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (asignacion_id, periodo_id, alumno_id, criterio_id)
 );
+
+-- Cierre del periodo: el docente firma y envía a Dirección. Se guarda la
+-- copia oficial de los promedios; mientras exista, el periodo queda bloqueado.
+CREATE TABLE IF NOT EXISTS cierres (
+  asignacion_id  integer NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+  periodo_id     integer NOT NULL REFERENCES periodos(id) ON DELETE CASCADE,
+  cerrado_por    integer REFERENCES personal(id) ON DELETE SET NULL,
+  cerrado_en     timestamptz NOT NULL DEFAULT now(),
+  calificaciones jsonb NOT NULL,
+  PRIMARY KEY (asignacion_id, periodo_id)
+);

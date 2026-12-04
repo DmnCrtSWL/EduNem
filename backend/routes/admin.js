@@ -190,6 +190,35 @@ r.put('/periodos/:id', wrap(async (req, res) => {
   res.json(rows[0]);
 }));
 
+// ─── Cierres de calificaciones ─────────────────────────────────────
+// Qué clases ya cerraron y firmaron el periodo.
+r.get('/periodos/:id/cierres', wrap(async (req, res) => {
+  const ciclo = await cicloActivo();
+  const { rows: [periodo] } = await pool.query(`SELECT ${PERIODO_COLS} FROM periodos WHERE id = $1 AND ciclo_id = $2`, [int(req.params.id), ciclo.id]);
+  if (!periodo) throw notFound();
+  const { rows } = await pool.query(
+    `SELECT s.id AS asignacion_id, g.grado, g.letra, m.nombre AS materia,
+       trim(p.nombres || ' ' || p.apellido_paterno || ' ' || p.apellido_materno) AS docente,
+       c.cerrado_en, trim(f.nombres || ' ' || f.apellido_paterno || ' ' || f.apellido_materno) AS cerrado_por,
+       c.calificaciones
+     FROM asignaciones s JOIN grupos g ON g.id = s.grupo_id AND g.ciclo_id = $2
+     JOIN materias m ON m.id = s.materia_id
+     LEFT JOIN personal p ON p.id = s.personal_id
+     LEFT JOIN cierres c ON c.asignacion_id = s.id AND c.periodo_id = $1
+     LEFT JOIN personal f ON f.id = c.cerrado_por
+     WHERE s.personal_id IS NOT NULL
+     ORDER BY g.grado, g.letra, m.nombre`, [periodo.id, ciclo.id]);
+  res.json({ periodo, clases: rows });
+}));
+
+// Reabrir: el docente vuelve a poder editar; la copia firmada se descarta.
+r.delete('/periodos/:id/cierres/:asignacion', wrap(async (req, res) => {
+  const { rowCount } = await pool.query(
+    'DELETE FROM cierres WHERE periodo_id = $1 AND asignacion_id = $2', [int(req.params.id), int(req.params.asignacion)]);
+  if (!rowCount) throw notFound('Ese periodo no estaba cerrado');
+  res.status(204).end();
+}));
+
 r.delete('/periodos/:id', wrap(async (req, res) => {
   const { rowCount } = await pool.query('DELETE FROM periodos WHERE id = $1', [Number(req.params.id)]);
   if (!rowCount) throw notFound();
