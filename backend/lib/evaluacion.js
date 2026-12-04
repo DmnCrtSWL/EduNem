@@ -167,3 +167,36 @@ export async function evaluacionClase(asignacionId, { desde = null, hasta = null
   });
   return { criterios, desde, hasta, total_sesiones, alumnos: lista };
 }
+
+/**
+ * Calificaciones que los docentes cerraron y firmaron para un alumno, de
+ * todos los ciclos (historial académico del expediente). Con `personalId`,
+ * solo las de ese docente.
+ */
+export async function calificacionesFirmadas(alumnoId, { personalId = null } = {}) {
+  const { rows } = await pool.query(
+    `SELECT ci.nombre AS ciclo, ci.activo, p.id AS periodo_id, p.nombre AS periodo, to_char(p.inicio, 'YYYY-MM-DD') AS inicio,
+       m.nombre AS materia, g.grado, g.letra, c.cerrado_en,
+       trim(f.nombres || ' ' || f.apellido_paterno || ' ' || f.apellido_materno) AS firmado_por,
+       c.calificaciones->'criterios' AS criterios, al AS alumno
+     FROM cierres c
+     JOIN periodos p ON p.id = c.periodo_id
+     JOIN ciclos_escolares ci ON ci.id = p.ciclo_id
+     JOIN asignaciones s ON s.id = c.asignacion_id
+     JOIN grupos g ON g.id = s.grupo_id
+     JOIN materias m ON m.id = s.materia_id
+     LEFT JOIN personal f ON f.id = c.cerrado_por
+     CROSS JOIN LATERAL jsonb_array_elements(c.calificaciones->'alumnos') al
+     WHERE (al->>'alumno_id')::int = $1 AND ($2::int IS NULL OR s.personal_id = $2)
+     ORDER BY ci.anio_inicio DESC, p.inicio, m.orden, m.nombre`, [alumnoId, personalId]);
+  return rows.map(({ criterios, alumno, ...r }) => ({
+    ...r,
+    final: alumno.final,
+    final_ajustado: !!alumno.final_ajustado,
+    rubros: (criterios || []).map((cr, i) => ({
+      nombre: cr.nombre,
+      porcentaje: cr.porcentaje,
+      promedio: alumno.rubros?.[i]?.promedio ?? null,
+    })),
+  }));
+}

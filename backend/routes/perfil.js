@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db/index.js';
 import { eventosAlumno, hoyCdmx, limpiarDatos, resumenAlumno } from '../lib/perfil.js';
+import { calificacionesFirmadas } from '../lib/evaluacion.js';
 
 // Perfil del alumno en el admin (Trabajo Social, Dirección).
 const r = Router();
@@ -41,7 +42,9 @@ r.get('/alumnos/:id/perfil', wrap(async (req, res) => {
        WHERE i.alumno_id = $1 ORDER BY m.orden`, [id]),
     resumenAlumno(id),
   ]);
+  const calificaciones = await calificacionesFirmadas(id);
   res.json({
+    calificaciones,
     alumno,
     ficha: ficha.rows[0] ?? null,
     tutores: tutores.rows,

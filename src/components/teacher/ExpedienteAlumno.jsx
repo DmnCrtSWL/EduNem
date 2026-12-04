@@ -71,6 +71,32 @@ export default function ExpedienteAlumno({ alumnoId }) {
       )}
 
       <View style={{ gap: 8 }}>
+        <Text style={[styles.titulo, { color: c.textMain }]}>Calificaciones firmadas</Text>
+        {!(perfil.calificaciones || []).length && (
+          <Text style={[styles.muted, { color: c.textMuted }]}>Aparecen aquí cuando cierras y firmas un periodo en Evaluación → Promedios.</Text>
+        )}
+        {(perfil.calificaciones || []).map((k) => {
+          const col = k.final == null ? c.textMuted : k.final >= 8 ? c.ok : k.final >= 6 ? c.warn : c.danger;
+          return (
+            <View key={`${k.periodo_id}-${k.materia}`} style={[styles.fila, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: c.textMain, fontWeight: '700', fontSize: 14 }}>{k.periodo} · {k.materia}</Text>
+                <Text style={[styles.muted, { color: c.textMuted }]}>
+                  {k.rubros.map((x) => `${x.nombre} ${x.promedio == null ? '—' : Number(x.promedio).toFixed(1)}`).join(' · ')}
+                </Text>
+                <Text style={[styles.muted, { color: c.textMuted }]}>
+                  Ciclo {k.ciclo} · {k.grado}°{k.letra} · firmó {k.firmado_por} el {new Date(k.cerrado_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}
+                </Text>
+              </View>
+              <Text style={{ color: col, fontSize: 20, fontWeight: '800' }}>
+                {k.final == null ? '—' : Number(k.final).toFixed(1)}{k.final_ajustado ? '•' : ''}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={{ gap: 8 }}>
         <Text style={[styles.titulo, { color: c.textMain }]}>Tutores</Text>
         {perfil.tutores.length === 0 && <Text style={[styles.muted, { color: c.textMuted }]}>Trabajo Social aún no registra tutores.</Text>}
         {perfil.tutores.map((t, i) => (

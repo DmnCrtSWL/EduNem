@@ -62,6 +62,13 @@ interface Perfil {
   historial: { ciclo: string; activo: boolean; grupo_id: number; grado: number; letra: string }[]
   docentes: { materia: string; docente: string | null }[]
   resumen: Resumen
+  calificaciones: Calificacion[]
+}
+
+interface Calificacion {
+  ciclo: string; periodo_id: number; periodo: string; materia: string; grado: number; letra: string
+  cerrado_en: string; firmado_por: string | null; final: number | null; final_ajustado: boolean
+  rubros: { nombre: string; porcentaje: number; promedio: number | null }[]
 }
 
 const ESTATUS: Record<Alumno['estatus'], string> = { activo: 'Activo', baja: 'Baja', egresado: 'Egresado' }
@@ -485,6 +492,32 @@ function Trayectoria({ p }: { p: Perfil }) {
           ))}
           {!p.docentes.length && <p className="text-sm text-muted-foreground">Su grupo aún no tiene materias</p>}
         </div>
+      </Panel>
+      <Panel className="p-5 md:col-span-2">
+        <h3 className="mb-4 text-sm font-medium text-muted-foreground">Calificaciones firmadas</h3>
+        {p.calificaciones.length ? (
+          <div className="space-y-2">
+            {p.calificaciones.map((k) => (
+              <div key={`${k.periodo_id}-${k.materia}`} className="flex items-center justify-between gap-4 rounded-xl bg-white/60 px-4 py-2.5">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">{k.periodo} · {k.materia}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {k.rubros.map((x) => `${x.nombre} ${x.promedio == null ? '—' : x.promedio.toFixed(1)}`).join(' · ')}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Ciclo {k.ciclo} · {k.grado}°{k.letra} · firmó {k.firmado_por ?? '—'} el{' '}
+                    {new Date(k.cerrado_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </div>
+                </div>
+                <span className={`text-xl font-semibold ${k.final == null ? 'text-muted-foreground' : k.final >= 8 ? 'text-emerald-700' : k.final >= 6 ? 'text-amber-700' : 'text-red-700'}`}>
+                  {k.final == null ? '—' : k.final.toFixed(1)}{k.final_ajustado ? '•' : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Aún no hay periodos cerrados y firmados por sus docentes.</p>
+        )}
       </Panel>
     </div>
   )

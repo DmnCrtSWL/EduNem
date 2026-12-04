@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db/index.js';
 import evaluacionRoutes, { aplicarASesion } from './evaluacion.js';
 import { TIPOS_EVENTO, eventosAlumno, limpiarDatos, resumenAlumno } from '../lib/perfil.js';
+import { calificacionesFirmadas } from '../lib/evaluacion.js';
 
 // API de la app de docentes. Todas las rutas requieren sesión de Docente.
 const r = Router();
@@ -92,7 +93,8 @@ r.get('/alumnos/:id/perfil', async (req, res, next) => {
       eventosAlumno(id, { personalId: req.usuario.personal_id, limite: 30 }),
       resumenAlumno(id, { personalId: req.usuario.personal_id }),
     ]);
-    res.json({ ficha: ficha.rows[0] ?? null, tutores: tutores.rows, eventos, resumen });
+    const calificaciones = await calificacionesFirmadas(id, { personalId: req.usuario.personal_id });
+    res.json({ ficha: ficha.rows[0] ?? null, tutores: tutores.rows, eventos, resumen, calificaciones });
   } catch (err) { next(err); }
 });
 
