@@ -260,7 +260,14 @@ function Promedios({ asig, c, showToast }) {
         </Text>
       )}
       {!cerrado && d.periodo && !cerrando && (
-        <Boton c={c} variante="secundario" icon="check" label={`Cerrar y firmar ${d.periodo.nombre}`} onPress={() => setCerrando({})} />
+        <View>
+          <Boton c={c} variante="secundario" icon="check" label={`Cerrar y firmar ${d.periodo.nombre}`} onPress={() => setCerrando({})} />
+          {!!d.periodo.entrega && (
+            <Text style={[s.nota, { color: d.periodo.entrega < hoy() ? c.danger : c.textMuted, marginTop: 6 }]}>
+              Entrega a Dirección: {fechaCorta(d.periodo.entrega)}{d.periodo.entrega < hoy() ? ' (ya pasó)' : ''}
+            </Text>
+          )}
+        </View>
       )}
       {!cerrado && !d.periodo && d.periodos.length > 0 && (
         <Text style={[s.nota, { color: c.textMuted }]}>Para cerrar y enviar a Dirección, elige un periodo.</Text>

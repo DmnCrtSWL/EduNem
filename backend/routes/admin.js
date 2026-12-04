@@ -146,47 +146,56 @@ r.get('/ciclos', wrap(async (_req, res) => {
   res.json(rows);
 }));
 
-// ─── Periodos de evaluación del ciclo activo (los define Dirección) ─
+// ─── Periodos de evaluación del ciclo activo ───────────────────────
+// Las fechas salen del calendario oficial de la SEP (calendarioescolar.sep.gob.mx):
+// cada periodo termina el día de "Registro de calificaciones". Dirección solo
+// puede mover la fecha de entrega (cuándo pide las calificaciones a docentes).
+const CALENDARIO_SEP = {
+  '2026-2027': [
+    { nombre: 'Trimestre 1', inicio: '2026-08-31', fin: '2026-11-13' },
+    { nombre: 'Trimestre 2', inicio: '2026-11-16', fin: '2027-03-05' },
+    { nombre: 'Trimestre 3', inicio: '2027-03-08', fin: '2027-07-02' },
+  ],
+};
 const fechaISO = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
-function periodo(b) {
-  const p = { nombre: typeof b.nombre === 'string' ? b.nombre.trim().slice(0, 60) : '', inicio: fechaISO(b.inicio), fin: fechaISO(b.fin) };
-  if (!p.nombre) throw bad('Ponle nombre al periodo');
-  if (!p.inicio || !p.fin) throw bad('Indica fecha de inicio y de fin');
-  if (p.fin < p.inicio) throw bad('El fin no puede ser antes del inicio');
-  return p;
-}
-async function sinTraslape(cicloId, p, excluirId = null) {
-  const { rows } = await pool.query(
-    `SELECT nombre FROM periodos WHERE ciclo_id = $1 AND id IS DISTINCT FROM $2 AND inicio <= $4 AND fin >= $3`,
-    [cicloId, excluirId, p.inicio, p.fin]);
-  if (rows[0]) throw bad(`Se empalma con ${rows[0].nombre}`);
-}
-const PERIODO_COLS = `id, nombre, to_char(inicio, 'YYYY-MM-DD') AS inicio, to_char(fin, 'YYYY-MM-DD') AS fin`;
+const PERIODO_COLS = `id, nombre, to_char(inicio, 'YYYY-MM-DD') AS inicio, to_char(fin, 'YYYY-MM-DD') AS fin,
+  to_char(COALESCE(entrega, fin), 'YYYY-MM-DD') AS entrega`;
 
 r.get('/periodos', wrap(async (_req, res) => {
   const ciclo = await cicloActivo();
   const { rows } = await pool.query(`SELECT ${PERIODO_COLS} FROM periodos WHERE ciclo_id = $1 ORDER BY inicio`, [ciclo.id]);
-  res.json({ ciclo, periodos: rows });
+  res.json({ ciclo, periodos: rows, calendario_sep: !!CALENDARIO_SEP[ciclo.nombre] });
 }));
 
-r.post('/periodos', wrap(async (req, res) => {
+// Carga los periodos oficiales de la SEP para el ciclo activo.
+r.post('/periodos/sep', wrap(async (_req, res) => {
   const ciclo = await cicloActivo();
-  const p = periodo(req.body);
-  await sinTraslape(ciclo.id, p);
-  const { rows } = await pool.query(
-    `INSERT INTO periodos (ciclo_id, nombre, inicio, fin) VALUES ($1,$2,$3,$4) RETURNING ${PERIODO_COLS}`,
-    [ciclo.id, p.nombre, p.inicio, p.fin]);
-  res.status(201).json(rows[0]);
+  const oficiales = CALENDARIO_SEP[ciclo.nombre];
+  if (!oficiales) throw bad(`Aún no está cargado el calendario de la SEP para el ciclo ${ciclo.nombre}`);
+  await tx(async (db) => {
+    await db.query('SELECT pg_advisory_xact_lock(4208, $1)', [ciclo.id]);
+    const { rows: [n] } = await db.query('SELECT count(*)::int AS n FROM periodos WHERE ciclo_id = $1', [ciclo.id]);
+    if (n.n) throw bad('El ciclo ya tiene periodos');
+    for (const [i, p] of oficiales.entries()) {
+      await db.query('INSERT INTO periodos (ciclo_id, nombre, inicio, fin, orden) VALUES ($1,$2,$3,$4,$5)',
+        [ciclo.id, p.nombre, p.inicio, p.fin, i + 1]);
+    }
+  });
+  res.status(201).json({ ok: true });
 }));
 
-r.put('/periodos/:id', wrap(async (req, res) => {
+// Dirección fija cuándo pide las calificaciones: dentro del periodo y a más
+// tardar el registro oficial de la SEP.
+r.put('/periodos/:id/entrega', wrap(async (req, res) => {
   const ciclo = await cicloActivo();
-  const p = periodo(req.body);
-  await sinTraslape(ciclo.id, p, Number(req.params.id));
+  const { rows: [p] } = await pool.query(`SELECT ${PERIODO_COLS} FROM periodos WHERE id = $1 AND ciclo_id = $2`, [int(req.params.id), ciclo.id]);
+  if (!p) throw notFound();
+  const entrega = fechaISO(req.body.entrega);
+  if (!entrega) throw bad('Indica la fecha de entrega');
+  if (entrega > p.fin) throw bad('La entrega no puede ser después del registro oficial de la SEP');
+  if (entrega < p.inicio) throw bad('La entrega no puede ser antes de que empiece el periodo');
   const { rows } = await pool.query(
-    `UPDATE periodos SET nombre = $3, inicio = $4, fin = $5 WHERE id = $1 AND ciclo_id = $2 RETURNING ${PERIODO_COLS}`,
-    [Number(req.params.id), ciclo.id, p.nombre, p.inicio, p.fin]);
-  if (!rows[0]) throw notFound();
+    `UPDATE periodos SET entrega = NULLIF($2::date, fin) WHERE id = $1 RETURNING ${PERIODO_COLS}`, [p.id, entrega]);
   res.json(rows[0]);
 }));
 
@@ -219,11 +228,6 @@ r.delete('/periodos/:id/cierres/:asignacion', wrap(async (req, res) => {
   res.status(204).end();
 }));
 
-r.delete('/periodos/:id', wrap(async (req, res) => {
-  const { rowCount } = await pool.query('DELETE FROM periodos WHERE id = $1', [Number(req.params.id)]);
-  if (!rowCount) throw notFound();
-  res.status(204).end();
-}));
 
 // ─── Personal ───────────────────────────────────────────────────────
 // Cada persona tiene una cuenta (tabla usuarios) cuyo usuario es su correo.

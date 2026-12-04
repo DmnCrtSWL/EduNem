@@ -44,7 +44,8 @@ export async function criteriosDe(asignacionId) {
 // Periodos del ciclo de la asignación.
 export async function periodosDe(asignacionId) {
   const { rows } = await pool.query(
-    `SELECT p.id, p.nombre, to_char(p.inicio, 'YYYY-MM-DD') AS inicio, to_char(p.fin, 'YYYY-MM-DD') AS fin
+    `SELECT p.id, p.nombre, to_char(p.inicio, 'YYYY-MM-DD') AS inicio, to_char(p.fin, 'YYYY-MM-DD') AS fin,
+       to_char(COALESCE(p.entrega, p.fin), 'YYYY-MM-DD') AS entrega
      FROM asignaciones s JOIN grupos g ON g.id = s.grupo_id
      JOIN periodos p ON p.ciclo_id = g.ciclo_id
      WHERE s.id = $1 ORDER BY p.inicio, p.orden`, [asignacionId]);

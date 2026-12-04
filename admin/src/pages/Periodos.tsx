@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { CalendarRange, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { CalendarRange, ClipboardCheck, Pencil, Plus, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,42 +9,57 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ConfirmDelete, Empty, PageHeader, Panel, useData } from '@/components/app/shared'
 import { api, get } from '@/lib/api'
 
-interface Periodo { id: number; nombre: string; inicio: string; fin: string }
-interface Respuesta { ciclo: { nombre: string }; periodos: Periodo[] }
+interface Periodo { id: number; nombre: string; inicio: string; fin: string; entrega: string }
+interface Respuesta { ciclo: { nombre: string }; periodos: Periodo[]; calendario_sep: boolean }
 
 const fecha = (f: string) =>
-  new Date(`${f}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+  new Date(`${f}T12:00:00`).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
-// Periodos de evaluación del ciclo activo. Los docentes ven la calificación
-// de cada alumno por periodo en la app; sin periodos, se calcula todo el ciclo.
+// Periodos de evaluación del ciclo activo, con las fechas oficiales de la SEP
+// (no se modifican). Dirección solo fija su fecha de entrega: cuándo pide a
+// los docentes las calificaciones cerradas y firmadas, antes del registro oficial.
 export default function Periodos() {
   const { data, reload } = useData(() => get<Respuesta>('/periodos'))
-  const [editando, setEditando] = useState<Periodo | 'nuevo' | null>(null)
-  const [borrando, setBorrando] = useState<Periodo | null>(null)
+  const [editando, setEditando] = useState<Periodo | null>(null)
   const [cierres, setCierres] = useState<Periodo | null>(null)
+  const [cargando, setCargando] = useState(false)
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
+
+  const cargarSep = async () => {
+    setCargando(true)
+    try {
+      await api('POST', '/periodos/sep')
+      toast.success('Calendario SEP cargado')
+      reload()
+    } catch (e) { toast.error((e as Error).message) } finally { setCargando(false) }
+  }
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Periodos de evaluación"
-        meta={data ? `Ciclo ${data.ciclo.nombre}` : undefined}
-        actions={<Button onClick={() => setEditando('nuevo')}><Plus /> Nuevo periodo</Button>}
-      />
+      <PageHeader title="Periodos de evaluación" meta={data ? `Ciclo ${data.ciclo.nombre}` : undefined} />
       <p className="max-w-2xl text-sm text-muted-foreground">
-        Dirección define aquí los trimestres (o los cortes que marque la SEP). Los docentes evalúan cada periodo con
-        sus tareas, trabajos, exámenes y participaciones. Si no hay periodos, la evaluación abarca todo el ciclo.
+        Las fechas oficiales son las del calendario escolar de la SEP y no se modifican. Dirección puede fijar una
+        <strong> fecha de entrega</strong> anterior al registro oficial, para recibir las calificaciones de los docentes
+        y revisarlas antes. Los docentes ven el aviso y la fecha límite con base en la entrega.
       </p>
       <Panel>
         {data && data.periodos.length === 0 ? (
-          <Empty icon={<CalendarRange />} title="Sin periodos">Agrega el primer periodo del ciclo.</Empty>
+          <Empty icon={<CalendarRange />} title="Sin periodos">
+            {data.calendario_sep ? (
+              <div className="space-y-3">
+                <p>Carga los tres trimestres del calendario oficial de la SEP {data.ciclo.nombre}.</p>
+                <Button onClick={cargarSep} disabled={cargando}><Plus /> Cargar calendario SEP</Button>
+              </div>
+            ) : `Aún no está disponible el calendario SEP del ciclo ${data.ciclo.nombre}.`}
+          </Empty>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Periodo</TableHead>
                 <TableHead>Inicio</TableHead>
-                <TableHead>Fin</TableHead>
+                <TableHead>Registro oficial SEP</TableHead>
+                <TableHead>Entrega a Dirección</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -58,11 +73,13 @@ export default function Periodos() {
                     )}
                   </TableCell>
                   <TableCell>{fecha(p.inicio)}</TableCell>
-                  <TableCell>{fecha(p.fin)}</TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-muted-foreground">{fecha(p.fin)}</TableCell>
+                  <TableCell className={p.entrega !== p.fin ? 'font-medium' : 'text-muted-foreground'}>
+                    {p.entrega === p.fin ? 'Misma fecha' : fecha(p.entrega)}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
                     <Button variant="outline" size="sm" className="mr-2" onClick={() => setCierres(p)}><ClipboardCheck /> Cierres</Button>
-                    <Button variant="ghost" size="icon" onClick={() => setEditando(p)} aria-label="Editar"><Pencil /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => setBorrando(p)} aria-label="Borrar"><Trash2 /></Button>
+                    <Button variant="ghost" size="sm" onClick={() => setEditando(p)}><Pencil /> Entrega</Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -71,66 +88,41 @@ export default function Periodos() {
         )}
       </Panel>
       {editando && (
-        <FormPeriodo
-          periodo={editando === 'nuevo' ? null : editando}
-          sugerido={data?.periodos.length ? `Trimestre ${data.periodos.length + 1}` : 'Trimestre 1'}
-          onClose={() => setEditando(null)}
-          onSaved={() => { setEditando(null); reload() }}
-        />
+        <FormEntrega periodo={editando} onClose={() => setEditando(null)} onSaved={() => { setEditando(null); reload() }} />
       )}
       {cierres && <Cierres periodo={cierres} onClose={() => setCierres(null)} />}
-      <ConfirmDelete
-        open={!!borrando}
-        onOpenChange={(o) => !o && setBorrando(null)}
-        title={`¿Borrar ${borrando?.nombre}?`}
-        description="Las calificaciones registradas no se pierden; solo deja de existir este corte."
-        onConfirm={async () => {
-          try {
-            await api('DELETE', `/periodos/${borrando!.id}`)
-            toast.success('Periodo borrado')
-            reload()
-          } catch (e) { toast.error((e as Error).message) }
-          setBorrando(null)
-        }}
-      />
     </div>
   )
 }
 
-function FormPeriodo({ periodo, sugerido, onClose, onSaved }: {
-  periodo: Periodo | null; sugerido: string; onClose: () => void; onSaved: () => void
-}) {
-  const [f, setF] = useState({ nombre: periodo?.nombre ?? sugerido, inicio: periodo?.inicio ?? '', fin: periodo?.fin ?? '' })
+function FormEntrega({ periodo, onClose, onSaved }: { periodo: Periodo; onClose: () => void; onSaved: () => void }) {
+  const [entrega, setEntrega] = useState(periodo.entrega)
   const [guardando, setGuardando] = useState(false)
-  const guardar = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const guardar = async (valor: string) => {
     setGuardando(true)
     try {
-      await api(periodo ? 'PUT' : 'POST', periodo ? `/periodos/${periodo.id}` : '/periodos', f)
-      toast.success('Periodo guardado')
+      await api('PUT', `/periodos/${periodo.id}/entrega`, { entrega: valor })
+      toast.success('Fecha de entrega guardada')
       onSaved()
     } catch (err) { toast.error((err as Error).message) } finally { setGuardando(false) }
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
-        <form onSubmit={guardar} className="space-y-4">
-          <DialogHeader><DialogTitle>{periodo ? 'Editar periodo' : 'Nuevo periodo'}</DialogTitle></DialogHeader>
+        <form onSubmit={(e) => { e.preventDefault(); guardar(entrega) }} className="space-y-4">
+          <DialogHeader><DialogTitle>Entrega a Dirección · {periodo.nombre}</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Registro oficial SEP: <strong>{fecha(periodo.fin)}</strong> (no se modifica). Elige hasta qué día deben los
+            docentes cerrar y firmar sus calificaciones para que Dirección las revise.
+          </p>
           <div className="space-y-2">
-            <Label htmlFor="nombre">Nombre</Label>
-            <Input id="nombre" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="inicio">Inicio</Label>
-              <Input id="inicio" type="date" value={f.inicio} onChange={(e) => setF({ ...f, inicio: e.target.value })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="fin">Fin</Label>
-              <Input id="fin" type="date" value={f.fin} onChange={(e) => setF({ ...f, fin: e.target.value })} />
-            </div>
+            <Label htmlFor="entrega">Fecha de entrega</Label>
+            <Input id="entrega" type="date" min={periodo.inicio} max={periodo.fin} value={entrega} onChange={(e) => setEntrega(e.target.value)} />
           </div>
           <DialogFooter>
+            {periodo.entrega !== periodo.fin && (
+              <Button type="button" variant="ghost" disabled={guardando} onClick={() => guardar(periodo.fin)}>Usar la fecha oficial</Button>
+            )}
             <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
             <Button type="submit" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</Button>
           </DialogFooter>

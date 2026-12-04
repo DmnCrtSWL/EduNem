@@ -354,3 +354,7 @@ CREATE TABLE IF NOT EXISTS cierres (
   calificaciones jsonb NOT NULL,
   PRIMARY KEY (asignacion_id, periodo_id)
 );
+
+-- Fecha en que Dirección pide las calificaciones (antes del registro oficial
+-- de la SEP, que es `fin`). NULL = el mismo día del registro oficial.
+ALTER TABLE periodos ADD COLUMN IF NOT EXISTS entrega date;
