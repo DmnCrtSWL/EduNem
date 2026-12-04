@@ -288,6 +288,17 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
                   const medalla = medallaDe(total, maxParticipaciones);
                   const locked = !isClassInSession || isAbsent;
                   return (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    {hoyN > 0 && !locked && (
+                      <TouchableOpacity
+                        onPress={() => onParticipate && onParticipate(s.id, hoyN - 1)}
+                        accessibilityLabel="Quitar una participación de hoy"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+                        style={[styles.restarBtn, { borderColor: theme.colors.borderLight, backgroundColor: theme.colors.bgApp }]}
+                      >
+                        <Text style={[styles.restarTxt, { color: theme.colors.textMuted }]}>−</Text>
+                      </TouchableOpacity>
+                    )}
                     <TouchableOpacity
                       disabled={locked}
                       onPress={(e) => {
@@ -311,6 +322,7 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
                         </Text>
                       )}
                     </TouchableOpacity>
+                    </View>
                   );
                 })()}
 
@@ -347,6 +359,8 @@ export default function StudentGrid({ groups, selectedGroupId, onSelectGroup, gr
 }
 
 const styles = StyleSheet.create({
+  restarBtn: { width: 26, height: 26, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  restarTxt: { fontSize: 18, fontWeight: '700', lineHeight: 20 },
   container: {
     flex: 1,
     paddingVertical: 10,

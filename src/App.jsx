@@ -63,7 +63,10 @@ function AppContent() {
   const [errorCarga, setErrorCarga] = useState(null);
   
   const { width } = useWindowDimensions();
-  const isLargeScreen = Platform.OS === 'web' && width > 500;
+  // Marco de "teléfono" solo en computadoras: un celular girado también pasa de
+  // 500 px y no debe cambiar de diseño (eso desmontaba la pantalla y se perdía lo capturado).
+  const esTactil = Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+  const isLargeScreen = Platform.OS === 'web' && width > 500 && !esTactil;
 
 
   const [selectedGroupId, setSelectedGroupId] = useState(null);
@@ -123,6 +126,7 @@ function AppContent() {
   }, [currentUser]);
 
   const lastDetectedGroupRef = useRef(null);
+  const [cambioPendiente, setCambioPendiente] = useState(null);
   useEffect(() => {
     const interval = setInterval(() => {
       if (!currentUser || groups.length === 0) return;
@@ -133,8 +137,8 @@ function AppContent() {
         lastDetectedGroupRef.current = newActiveId;
       } else if (newActiveId !== lastDetectedGroupRef.current) {
         lastDetectedGroupRef.current = newActiveId;
-        setSelectedGroupId(newActiveId);
-        showToast('Cambio de clase detectado', 'info');
+        // No se cambia solo: el docente puede estar capturando en la clase anterior.
+        setCambioPendiente({ id: newActiveId, nombre: detected.group.name });
       }
     }, 15000);
     return () => clearInterval(interval);
@@ -354,6 +358,25 @@ function AppContent() {
       {toast && (
         <View style={styles.toastContainer}>
           <Text style={styles.toastText}>{toast.message}</Text>
+        </View>
+      )}
+
+      {cambioPendiente && cambioPendiente.id !== currentGroup.id && (
+        <View style={[styles.cambioBanner, { backgroundColor: activeThemeObj.colors.bgMobile, borderColor: activeThemeObj.colors.primary }]}>
+          <Text style={[styles.cambioTexto, { color: activeThemeObj.colors.textMain }]}>
+            Ya empezó {cambioPendiente.nombre}. ¿Cambiar de clase?
+          </Text>
+          <View style={styles.cambioBotones}>
+            <TouchableOpacity onPress={() => setCambioPendiente(null)} style={[styles.cambioBtn, { backgroundColor: activeThemeObj.colors.bgRow }]}>
+              <Text style={{ color: activeThemeObj.colors.textMain, fontWeight: '600' }}>Quedarme</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => { setSelectedGroupId(cambioPendiente.id); setCambioPendiente(null); }}
+              style={[styles.cambioBtn, { backgroundColor: activeThemeObj.colors.primary }]}
+            >
+              <Text style={{ color: '#fff', fontWeight: '600' }}>Cambiar</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
@@ -593,21 +616,27 @@ function AppContent() {
     </View>
   );
 
-  if (isLargeScreen) {
-    return (
-      <View style={styles.desktopFrameBackground}>
-        <View style={styles.phoneFrame}>
-          <View style={styles.notch} />
-          {mainContent}
-        </View>
+  // Mismo árbol en ambos diseños, para que cambiar el tamaño no reinicie la pantalla.
+  return (
+    <View style={isLargeScreen ? styles.desktopFrameBackground : styles.llena}>
+      <View style={isLargeScreen ? styles.phoneFrame : styles.llena}>
+        {isLargeScreen && <View style={styles.notch} />}
+        {mainContent}
       </View>
-    );
-  }
-
-  return mainContent;
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  llena: { flex: 1, height: '100%' },
+  cambioBanner: {
+    position: 'absolute', top: 64, left: 12, right: 12, zIndex: 50,
+    borderWidth: 1, borderRadius: 14, padding: 12,
+    shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6,
+  },
+  cambioTexto: { fontSize: 14, fontWeight: '600', marginBottom: 10 },
+  cambioBotones: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  cambioBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
   appContainer: {
     flex: 1,
     height: '100%',

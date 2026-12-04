@@ -156,7 +156,7 @@ function Layout({ usuario, onLogout }: { usuario: Usuario; onLogout: () => void 
               </>)}
               {alumnoId && (<>
                 <BreadcrumbSeparator />
-                <BreadcrumbItem><BreadcrumbPage>Perfil del alumno</BreadcrumbPage></BreadcrumbItem>
+                <BreadcrumbItem><BreadcrumbPage>Expediente del alumno</BreadcrumbPage></BreadcrumbItem>
               </>)}
             </BreadcrumbList>
           </Breadcrumb>

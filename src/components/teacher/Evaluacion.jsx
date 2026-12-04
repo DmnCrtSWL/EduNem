@@ -321,6 +321,11 @@ function FormActividad({ asig, c, abrir, showToast, actividad }) {
           )}
         </View>
       )}
+      {(carga.datos || []).filter((cr) => cr.fuente === 'participacion').map((cr) => (
+        <Text key={cr.id} style={[s.filaSub, { color: c.textMuted, marginTop: 6 }]}>
+          {cr.nombre} ({cr.porcentaje}%) no lleva actividades: se califica solo con las medallas de participación de la Lista del Día.
+        </Text>
+      ))}
       <Text style={[s.etiqueta, { color: c.textMuted }]}>Nombre</Text>
       <TextInput style={input} value={f.nombre} onChangeText={(v) => set('nombre', v)} placeholder="Ej. Mapa conceptual de derechos humanos" placeholderTextColor={c.textMuted} />
       <Text style={[s.etiqueta, { color: c.textMuted }]}>Descripción</Text>
