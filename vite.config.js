@@ -65,7 +65,8 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
         ],
-        navigateFallbackDenylist: [/\/api\//],
+        // /admin/ es otra app (panel escolar): el SW de docentes no debe responder por ella.
+        navigateFallbackDenylist: [/\/api\//, /\/admin(\/|$)/],
       },
     })
   ],
