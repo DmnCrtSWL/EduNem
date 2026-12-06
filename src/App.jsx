@@ -111,7 +111,7 @@ function AppContent() {
         const clases = await cargarClases(currentUser, guardados);
         if (cancelado) return;
         setGroups(clases);
-        if (dbPlans) setMonthlyPlans(dbPlans);
+        if (dbPlans) setMonthlyPlans({ ...defaultMonthlyData, ...dbPlans });
         if (clases.length) setSelectedGroupId(detectActiveGroupByTime(new Date(), null, clases).group.id);
       } catch (err) {
         if (cancelado) return;
@@ -531,20 +531,20 @@ function AppContent() {
 
               <TouchableOpacity
                 style={styles.navItem}
-                onPress={() => showToast('Bloqueado temporalmente', 'warning')}
+                onPress={() => setActiveTab('planeaciones')}
               >
-                <Icon name="book" size={18} color={activeThemeObj.colors.textMuted} />
-                <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
+                <Icon name="book" size={18} color={activeTab === 'planeaciones' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted} />
+                <Text numberOfLines={1} style={[styles.navText, { color: activeTab === 'planeaciones' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted }, activeTab === 'planeaciones' && styles.navTextActive]}>
                   Planeaciones
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.navItem}
-                onPress={() => showToast('Bloqueado temporalmente', 'warning')}
+                onPress={() => setActiveTab('ai-plan')}
               >
-                <Icon name="bot" size={18} color={activeThemeObj.colors.textMuted} />
-                <Text numberOfLines={1} style={[styles.navText, { color: activeThemeObj.colors.textMuted }]}>
+                <Icon name="bot" size={18} color={activeTab === 'ai-plan' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted} />
+                <Text numberOfLines={1} style={[styles.navText, { color: activeTab === 'ai-plan' ? activeThemeObj.colors.primary : activeThemeObj.colors.textMuted }, activeTab === 'ai-plan' && styles.navTextActive]}>
                   Plan IA
                 </Text>
               </TouchableOpacity>

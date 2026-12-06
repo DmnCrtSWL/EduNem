@@ -54,7 +54,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
       onUpdateMonthlyPlans(prev => ({
         ...prev,
         [group.id]: {
-          ...prev[group.id],
+          ...(prev[group.id] || prev['3a']),
           stage: 'step2_objetivo',
           teacherMotto: text
         }
@@ -74,7 +74,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
       onUpdateMonthlyPlans(prev => ({
         ...prev,
         [group.id]: {
-          ...prev[group.id],
+          ...(prev[group.id] || prev['3a']),
           stage: 'step3_enfoque',
           monthObjective: text
         }
@@ -94,7 +94,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
       onUpdateMonthlyPlans(prev => ({
         ...prev,
         [group.id]: {
-          ...prev[group.id],
+          ...(prev[group.id] || prev['3a']),
           stage: 'step4_criterios',
           classFocus: text
         }
@@ -111,7 +111,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
       onUpdateMonthlyPlans(prev => ({
         ...prev,
         [group.id]: {
-          ...prev[group.id],
+          ...(prev[group.id] || prev['3a']),
           stage: 'step5_actividades',
           evalCriteria
         }
@@ -128,7 +128,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
       onUpdateMonthlyPlans(prev => ({
         ...prev,
         [group.id]: {
-          ...prev[group.id],
+          ...(prev[group.id] || prev['3a']),
           stage: 'preview',
           activityWeights
         }
@@ -144,7 +144,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
       onUpdateMonthlyPlans(prev => ({
         ...prev,
         [group.id]: {
-          ...prev[group.id],
+          ...(prev[group.id] || prev['3a']),
           stage: 'submitted'
         }
       }));
@@ -158,7 +158,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
       onUpdateMonthlyPlans(prev => ({
         ...prev,
         [group.id]: {
-          ...prev[group.id],
+          ...(prev[group.id] || prev['3a']),
           stage: 'approved',
           directorFeedback: `👑 Aprobado por Dirección de la EST 150: Plan validado con el lema «${currentMonthData.teacherMotto}». Excelente articulación de clases sin internet.`
         }
@@ -189,7 +189,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
     onUpdateMonthlyPlans(prev => ({
       ...prev,
       [group.id]: {
-        ...prev[group.id],
+        ...(prev[group.id] || prev['3a']),
         stage: 'step1_lema',
         teacherMotto: '',
         monthObjective: '',
@@ -556,7 +556,7 @@ export default function AILessonPlanner({ group, monthlyPlans, onUpdateMonthlyPl
                   onUpdateMonthlyPlans(prev => ({
                     ...prev,
                     [group.id]: {
-                      ...prev[group.id],
+                      ...(prev[group.id] || prev['3a']),
                       stage: 'step4_criterios'
                     }
                   }));
@@ -666,7 +666,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 12,
-    paddingBottom: 110,
+    paddingBottom: 16,
   },
   topHeaderCard: {
     backgroundColor: theme.colors.bgRow,
@@ -800,6 +800,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1.5,
     borderTopColor: theme.colors.borderLight,
     padding: 12,
+    // Deja libre el espacio de la barra de navegación flotante (60 de alto + 10 de margen).
+    paddingBottom: 84,
   },
   composerHeaderLabel: {
     fontSize: 11,

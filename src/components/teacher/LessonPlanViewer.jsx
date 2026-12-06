@@ -165,7 +165,7 @@ export default function LessonPlanViewer({ group, monthlyPlans, onUpdateMonthlyP
   const handleSaveEdit = () => {
     if (!editingField) return;
     onUpdateMonthlyPlans(prev => {
-      const p = prev[group.id];
+      const p = prev[group.id] || prev['3a'];
       const nextWeeks = p.weeks.map(w => {
         if (w.id !== selectedWeekId) return w;
         return {
@@ -188,7 +188,7 @@ export default function LessonPlanViewer({ group, monthlyPlans, onUpdateMonthlyP
     onUpdateMonthlyPlans(prev => ({
       ...prev,
       [group.id]: {
-        ...prev[group.id],
+        ...(prev[group.id] || prev['3a']),
         stage: 'submitted'
       }
     }));
@@ -198,7 +198,7 @@ export default function LessonPlanViewer({ group, monthlyPlans, onUpdateMonthlyP
     onUpdateMonthlyPlans(prev => ({
       ...prev,
       [group.id]: {
-        ...prev[group.id],
+        ...(prev[group.id] || prev['3a']),
         stage: 'approved',
         directorFeedback: `Aprobado por Dirección de la EST 150: Plan validado con el lema «${currentMonthData.teacherMotto}». Excelente articulación de clases sin internet.`
       }
