@@ -5,6 +5,10 @@
 
 set -e # Terminar inmediatamente si un comando falla
 
+# El entorno de secundaria vive en edunauta-secundaria/ dentro del monorepo:
+# todo lo de abajo (docker compose, .env) se ejecuta desde esa carpeta.
+cd "$(dirname "$0")/.."
+
 echo "🚀 Iniciando despliegue de EduApp en VPS..."
 
 # 1. Obtener los últimos cambios de la rama principal
