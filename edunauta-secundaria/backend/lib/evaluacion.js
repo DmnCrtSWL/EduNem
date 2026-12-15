@@ -1,4 +1,5 @@
 import { pool } from '../db/index.js';
+import { hoyCdmx } from './perfil.js';
 
 // Evaluación continua de una clase (asignación): promedio por criterio y final
 // ponderado, con la asistencia como respaldo (no suma a la calificación).
@@ -104,18 +105,17 @@ export async function evaluacionClase(asignacionId, { desde = null, hasta = null
 
   const lista = alumnos.rows.filter((a) => !alumnoId || a.id === alumnoId).map((a) => {
     const rubros = criterios.map((cr) => {
-      if (cr.fuente === 'participacion') {
-        const n = part.get(a.id) || 0;
-        return {
-          criterio_id: cr.id,
-          promedio: maxPart > 0 ? redondea((10 * n) / maxPart) : null,
-          cantidad: n,
-          maximo_grupo: maxPart,
-        };
-      }
       const detalle = [];
       let suma = 0;
       let n = 0;
+      // Las participaciones de la lista valen, juntas, como una actividad más.
+      let deLista = null;
+      if (cr.fuente === 'participacion') {
+        const cantidad = part.get(a.id) || 0;
+        const lista = maxPart > 0 ? (10 * cantidad) / maxPart : null;
+        deLista = { cantidad, maximo_grupo: maxPart, lista: redondea(lista) };
+        if (lista != null) { suma += lista; n += 1; }
+      }
       for (const ac of actividades.rows.filter((x) => x.criterio_id === cr.id)) {
         const r = ac.resultados[a.id] || { entregado: false, calificacion: null };
         let valor;
@@ -131,6 +131,7 @@ export async function evaluacionClase(asignacionId, { desde = null, hasta = null
         entregadas: detalle.filter((d) => d.entregado).length,
         total: detalle.length,
         detalle,
+        ...deLista,
       };
     });
     // El valor que escribe el docente reemplaza al calculado (se conserva este).
@@ -167,6 +168,32 @@ export async function evaluacionClase(asignacionId, { desde = null, hasta = null
     };
   });
   return { criterios, desde, hasta, total_sesiones, alumnos: lista };
+}
+
+/**
+ * Lo que lleva un alumno en cada clase de un docente: asistencia, cada
+ * criterio y el final, del periodo en curso (o de todo el ciclo si no hay).
+ */
+export async function avanceAlumno(alumnoId, personalId) {
+  const { rows } = await pool.query(
+    `SELECT s.id, m.nombre AS materia FROM inscripciones i
+     JOIN ciclos_escolares c ON c.id = i.ciclo_id AND c.activo
+     JOIN asignaciones s ON s.grupo_id = i.grupo_id JOIN materias m ON m.id = s.materia_id
+     WHERE i.alumno_id = $1 AND s.personal_id = $2 ORDER BY m.orden, m.nombre`, [alumnoId, personalId]);
+  const hoy = hoyCdmx();
+  return Promise.all(rows.map(async ({ id, materia }) => {
+    const periodo = (await periodosDe(id)).find((p) => p.inicio <= hoy && hoy <= p.fin) || null;
+    const ev = await evaluacionClase(id, { desde: periodo?.inicio, hasta: periodo?.fin, periodoId: periodo?.id || 0, alumnoId });
+    const a = ev.alumnos[0];
+    return {
+      asignacion_id: id,
+      materia,
+      periodo: periodo?.nombre || null,
+      final: a?.final ?? null,
+      asistencia: a?.asistencia ?? null,
+      rubros: ev.criterios.map((cr, i) => ({ nombre: cr.nombre, porcentaje: cr.porcentaje, promedio: a?.rubros[i].promedio ?? null })),
+    };
+  }));
 }
 
 /**

@@ -4,11 +4,11 @@ import Icon from '../ui/Icon';
 import { useTheme } from '../../context/ThemeContext';
 import { evaluacionApi as api } from '../../lib/sesion';
 
-// Evaluación continua de la clase activa: reporte por alumno, actividades
+// Evaluación continua de la clase activa: asistencias, promedios, actividades
 // (tareas, trabajos en clase, exámenes), clases impartidas y porcentajes.
 
 const SECCIONES = [
-  ['reporte', 'Reporte'],
+  ['asistencias', 'Asistencias'],
   ['promedios', 'Promedios'],
   ['actividades', 'Actividades'],
   ['clases', 'Clases'],
@@ -36,15 +36,15 @@ function useCarga(fn, deps) {
   return { ...estado, recargar };
 }
 
-export default function Evaluacion({ group, groups, onSelectGroup, showToast, irASeccion }) {
+export default function Evaluacion({ group, groups, onSelectGroup, showToast, vista, onVista }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const asig = Number(String(group?.id || '').replace('asig-', ''));
-  const [seccion, setSeccion] = useState('reporte');
-  const [detalle, setDetalle] = useState(null); // { tipo: 'alumno'|'actividad'|'sesion'|'nueva', id }
-
-  useEffect(() => { setDetalle(null); }, [asig]);
-  useEffect(() => { if (irASeccion) { setSeccion(irASeccion.seccion); setDetalle(null); } }, [irASeccion]);
+  const { seccion } = vista;
+  // { tipo: 'alumno'|'actividad'|'sesion'|'nueva', id, asig }: solo vale en la clase donde se abrió.
+  const detalle = vista.detalle?.asig === asig ? vista.detalle : null;
+  const setSeccion = (k) => onVista({ seccion: k, detalle: null });
+  const setDetalle = (d) => onVista({ seccion, detalle: d && { ...d, asig } });
 
   if (!group || !asig) {
     return <Text style={[s.vacio, { color: c.textMuted }]}>Selecciona una clase.</Text>;
@@ -56,7 +56,7 @@ export default function Evaluacion({ group, groups, onSelectGroup, showToast, ir
   else if (detalle?.tipo === 'actividad') cuerpo = <DetalleActividad {...comun} id={detalle.id} />;
   else if (detalle?.tipo === 'nueva') cuerpo = <FormActividad {...comun} actividad={detalle.actividad} />;
   else if (detalle?.tipo === 'sesion') cuerpo = <DetalleSesion {...comun} id={detalle.id} />;
-  else if (seccion === 'reporte') cuerpo = <Reporte {...comun} />;
+  else if (seccion === 'asistencias') cuerpo = <Asistencias {...comun} />;
   else if (seccion === 'promedios') cuerpo = <Promedios {...comun} />;
   else if (seccion === 'actividades') cuerpo = <Actividades {...comun} />;
   else if (seccion === 'clases') cuerpo = <Clases {...comun} />;
@@ -128,7 +128,7 @@ function Boton({ c, label, onPress, icon, variante = 'primario', disabled }) {
   );
 }
 
-// ─── Reporte ────────────────────────────────────────────────────────
+// ─── Asistencias ────────────────────────────────────────────────────
 function SelectorPeriodo({ periodos, valor, onChange, c }) {
   if (!periodos?.length) return null;
   return (
@@ -143,7 +143,8 @@ function SelectorPeriodo({ periodos, valor, onChange, c }) {
   );
 }
 
-function Reporte({ asig, c, abrir }) {
+// Lista del grupo: asistencias, faltas y porcentaje de cada alumno.
+function Asistencias({ asig, c }) {
   const [periodo, setPeriodo] = useState(undefined);
   const carga = useCarga(() => api.evaluacion(asig, { periodo }), [asig, periodo]);
   const d = carga.datos;
@@ -154,26 +155,42 @@ function Reporte({ asig, c, abrir }) {
     setPeriodo(enCurso ? enCurso.id : null);
   }, [d, periodo]);
   if (!d) return <Estado carga={carga} c={c} />;
+  const hayRetardos = d.alumnos.some((a) => a.asistencia.retardos > 0);
+  const num = (valor, color, fuerte) => (
+    <Text style={[s.aNum, { color, fontWeight: fuerte ? '800' : '600' }]}>{valor}</Text>
+  );
   return (
     <View>
       <SelectorPeriodo periodos={d.periodos} valor={periodo ?? null} onChange={setPeriodo} c={c} />
-      <Text style={[s.nota, { color: c.textMuted }]}>
-        {d.criterios.filter((cr) => cr.porcentaje).map((cr) => `${cr.nombre} ${cr.porcentaje}%`).join(' · ')}
-        {'\n'}{d.total_sesiones} {d.total_sesiones === 1 ? 'clase registrada' : 'clases registradas'}. Toca un alumno para ver el respaldo.
-      </Text>
-      {d.alumnos.map((a, i) => (
-        <TouchableOpacity key={a.alumno_id} onPress={() => abrir({ tipo: 'alumno', id: a.alumno_id, periodo: periodo ?? null })}
-          style={[s.fila, { backgroundColor: i % 2 ? c.bgApp : c.bgRow, borderColor: c.borderLight }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[s.filaTitulo, { color: c.textMain }]} numberOfLines={1}>{i + 1}. {titulo(a.nombre)}</Text>
-            <Text style={[s.filaSub, { color: c.textMuted }]} numberOfLines={1}>
-              {d.criterios.map((cr, k) => `${corto(cr.nombre)} ${fmt(a.rubros[k].promedio)}`).join(' · ')}
-              {a.asistencia.porcentaje != null ? ` · Asist ${a.asistencia.porcentaje}%` : ''}
-            </Text>
+      {d.total_sesiones === 0 ? (
+        <Text style={[s.vacio, { color: c.textMuted }]}>Todavía no hay clases registradas aquí. Se registran solas al pasar lista.</Text>
+      ) : (
+        <>
+          <Text style={[s.nota, { color: c.textMuted }]}>
+            {d.total_sesiones === 1 ? 'Va 1 clase' : `Van ${d.total_sesiones} clases`}.{hayRetardos ? ' Un retardo cuenta como asistencia.' : ''}
+          </Text>
+          <View style={[s.pFila, { borderColor: c.borderLight }]}>
+            <Text style={[s.aNombre, s.pCab, { color: c.textMuted }]}>Alumno</Text>
+            <Text style={[s.aNum, s.pCab, { color: c.textMuted }]}>Asist.</Text>
+            <Text style={[s.aNum, s.pCab, { color: c.textMuted }]}>Faltas</Text>
+            {hayRetardos && <Text style={[s.aNum, s.pCab, { color: c.textMuted }]}>Ret.</Text>}
+            <Text style={[s.aNum, s.pCab, { color: c.textMuted }]}>%</Text>
           </View>
-          <Calif valor={a.final} c={c} />
-        </TouchableOpacity>
-      ))}
+          {d.alumnos.map((a, i) => {
+            const { clases, faltas, retardos, porcentaje } = a.asistencia;
+            const color = porcentaje >= 90 ? c.ok : porcentaje >= 80 ? c.warn : c.danger;
+            return (
+              <View key={a.alumno_id} style={[s.pFila, { borderColor: c.borderLight, backgroundColor: i % 2 ? c.bgApp : c.bgRow }]}>
+                <Text style={[s.aNombre, { color: c.textMain }]} numberOfLines={1}>{i + 1}. {titulo(a.nombre)}</Text>
+                {num(clases - faltas, c.textMain)}
+                {num(faltas, faltas ? c.danger : c.textMuted, faltas > 0)}
+                {hayRetardos && num(retardos, retardos ? c.warn : c.textMuted)}
+                {num(`${porcentaje}%`, color, true)}
+              </View>
+            );
+          })}
+        </>
+      )}
     </View>
   );
 }
@@ -182,7 +199,7 @@ function Reporte({ asig, c, abrir }) {
 // Tabla de alumnos × criterios con el final. Cualquier valor se puede
 // corregir a mano (evidencias fuera de la app); se marca con • y se
 // puede volver al calculado.
-function Promedios({ asig, c, showToast }) {
+function Promedios({ asig, c, showToast, abrir }) {
   const [periodo, setPeriodo] = useState(undefined);
   const carga = useCarga(() => api.evaluacion(asig, { periodo }), [asig, periodo]);
   const d = carga.datos;
@@ -256,7 +273,7 @@ function Promedios({ asig, c, showToast }) {
         </View>
       ) : (
         <Text style={[s.nota, { color: c.textMuted }]}>
-          Toca una calificación para corregirla. • = ajustada a mano.
+          Toca una calificación para corregirla (• = ajustada a mano) o el nombre para ver de dónde sale.
         </Text>
       )}
       {!cerrado && d.periodo && !cerrando && (
@@ -320,7 +337,9 @@ function Promedios({ asig, c, showToast }) {
           </View>
           {d.alumnos.map((a, i) => (
             <View key={a.alumno_id} style={[s.pFila, { borderColor: c.borderLight, backgroundColor: i % 2 ? c.bgApp : c.bgRow }]}>
-              <Text style={[s.pNombre, { color: c.textMain }]} numberOfLines={1}>{i + 1}. {titulo(a.nombre)}</Text>
+              <TouchableOpacity onPress={() => abrir({ tipo: 'alumno', id: a.alumno_id, periodo: periodo ?? null })}>
+                <Text style={[s.pNombre, { color: c.textMain }]} numberOfLines={1}>{i + 1}. {titulo(a.nombre)}</Text>
+              </TouchableOpacity>
               {celda(a, a.final, a.final_ajustado, { criterio: null, etiqueta: 'Calificación final', calculado: a.final_calculado })}
               {d.criterios.map((cr, k) => celda(a, a.rubros[k].promedio, a.rubros[k].ajustado,
                 { criterio: cr.id, etiqueta: `${cr.nombre} (${cr.porcentaje}%)`, calculado: a.rubros[k].calculado }))}
@@ -365,11 +384,12 @@ function DetalleAlumno({ asig, alumnoId, periodo, c }) {
               <Text style={[s.filaTitulo, { color: c.textMain }]}>{cr.nombre} <Text style={{ color: c.textMuted, fontWeight: '600' }}>({cr.porcentaje}%)</Text></Text>
               <Calif valor={r.promedio} c={c} />
             </View>
-            {cr.fuente === 'participacion' ? (
+            {cr.fuente === 'participacion' && (
               <Text style={[s.filaSub, { color: c.textMuted }]}>
-                {r.maximo_grupo ? `${r.cantidad} participaciones · el máximo del grupo es ${r.maximo_grupo}` : 'Nadie ha participado aún: no cuenta.'}
+                {r.maximo_grupo ? `Lista del Día: ${r.cantidad} de ${r.maximo_grupo} (quien más participó) = ${fmt(r.lista)}` : 'Lista del Día: nadie ha participado aún, no cuenta.'}
               </Text>
-            ) : r.total === 0 ? (
+            )}
+            {r.total === 0 ? cr.fuente !== 'participacion' && (
               <Text style={[s.filaSub, { color: c.textMuted }]}>Sin actividades en este periodo: no cuenta.</Text>
             ) : (
               <>
@@ -409,7 +429,7 @@ function Actividades({ asig, c, abrir }) {
     <View>
       <Boton c={c} icon="plus" label="Nueva actividad" onPress={() => abrir({ tipo: 'nueva' })} />
       <View style={s.chips}>
-        {[['todas', 'Todas'], ...criterios.filter((cr) => cr.fuente === 'actividades').map((cr) => [cr.id, cr.nombre])].map(([k, l]) => (
+        {[['todas', 'Todas'], ...criterios.map((cr) => [cr.id, cr.nombre])].map(([k, l]) => (
           <TouchableOpacity key={k} onPress={() => setFiltro(k)}
             style={[s.chip, { borderColor: filtro === k ? c.primary : c.borderLight }]}>
             <Text style={[s.chipTxt, { color: filtro === k ? c.primary : c.textMuted }]}>{l}</Text>
@@ -437,7 +457,7 @@ function Actividades({ asig, c, abrir }) {
 function FormActividad({ asig, c, abrir, showToast, actividad }) {
   const [f, setF] = useState(actividad || { criterio_id: null, nombre: '', descripcion: '', fecha: hoy(), calificable: true });
   const carga = useCarga(() => api.criterios(asig), [asig]);
-  const opciones = (carga.datos || []).filter((cr) => cr.fuente === 'actividades');
+  const opciones = carga.datos || [];
   const [guardando, setGuardando] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const guardar = async () => {
@@ -478,11 +498,11 @@ function FormActividad({ asig, c, abrir, showToast, actividad }) {
           )}
         </View>
       )}
-      {(carga.datos || []).filter((cr) => cr.fuente === 'participacion').map((cr) => (
-        <Text key={cr.id} style={[s.filaSub, { color: c.textMuted, marginTop: 6 }]}>
-          {cr.nombre} ({cr.porcentaje}%) no lleva actividades: se califica solo con las medallas de participación de la Lista del Día.
+      {opciones.some((cr) => cr.id === f.criterio_id && cr.fuente === 'participacion') && (
+        <Text style={[s.filaSub, { color: c.textMuted, marginTop: 6 }]}>
+          Se promedia con las participaciones de la Lista del Día, que juntas valen como una actividad más.
         </Text>
-      ))}
+      )}
       <Text style={[s.etiqueta, { color: c.textMuted }]}>Nombre</Text>
       <TextInput style={input} value={f.nombre} onChangeText={(v) => set('nombre', v)} placeholder="Ej. Mapa conceptual de derechos humanos" placeholderTextColor={c.textMuted} />
       <Text style={[s.etiqueta, { color: c.textMuted }]}>Descripción</Text>
@@ -737,7 +757,7 @@ function Criterios({ asig, c, showToast }) {
             </TouchableOpacity>
           </View>
           <Text style={[s.filaSub, { color: c.textMuted, marginTop: 6 }]}>
-            {cr.fuente === 'participacion' ? 'Se calcula con las participaciones de la lista (relativo al grupo).' : 'Se calcula con las actividades que asignes a este criterio.'}
+            {cr.fuente === 'participacion' ? 'Se calcula con las participaciones de la lista (relativo al grupo) y las actividades que asignes aquí.' : 'Se calcula con las actividades que asignes a este criterio.'}
           </Text>
         </View>
       ))}
@@ -760,6 +780,8 @@ function Criterios({ asig, c, showToast }) {
 const s = StyleSheet.create({
   pFila: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, minHeight: 40 },
   pNombre: { width: 128, fontSize: 13, paddingHorizontal: 6 },
+  aNombre: { flex: 1, fontSize: 13, paddingHorizontal: 6 },
+  aNum: { width: 46, textAlign: 'center', fontSize: 14 },
   pCab: { fontSize: 11, fontWeight: '700', paddingVertical: 6 },
   pCelda: { alignItems: 'center', justifyContent: 'center', paddingVertical: 10 },
   pValor: { fontSize: 14 },

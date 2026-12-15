@@ -147,10 +147,10 @@ r.put('/sesiones/:id/alumnos/:alumnoId', wrap(async (req, res) => {
 }));
 
 // ─── Actividades: tareas, trabajos en clase, exámenes ──────────────
-// El criterio debe ser de la misma clase y sacar su calificación de actividades.
+// El criterio debe ser de la misma clase.
 async function criterioValido(asignacionId, criterioId) {
   const { rows: [c] } = await pool.query(
-    `SELECT id FROM criterios WHERE id = $1 AND asignacion_id = $2 AND fuente = 'actividades'`, [criterioId, asignacionId]);
+    `SELECT id FROM criterios WHERE id = $1 AND asignacion_id = $2`, [criterioId, asignacionId]);
   if (!c) throw bad('Elige un criterio de evaluación');
   return c.id;
 }

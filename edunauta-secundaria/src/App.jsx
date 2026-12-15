@@ -39,6 +39,15 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+const VISTA_EVALUACION = { seccion: 'asistencias', detalle: null };
+
+// Registro de un día en el que aún no se ha marcado nada. Cada día empieza
+// así: nunca se hereda la asistencia ni las participaciones de otro día.
+const DIA_LIMPIO = {
+  attendance: 'present', mood: 'normal', performance: 'normal',
+  reaction: null, teacherNote: '', homework: 'none', participations: 0,
+};
+
 function AppContent() {
   const { theme: activeThemeObj, isDark, toggleTheme } = useTheme();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -130,7 +139,9 @@ function AppContent() {
 
   // Avisos de cierre de periodo (fecha límite para cerrar y firmar).
   const [avisosCierre, setAvisosCierre] = useState([]);
-  const [irASeccion, setIrASeccion] = useState(null);
+  // Sección y detalle abiertos en Evaluación: viven aquí para que sigan
+  // donde el docente los dejó al ir a la Lista del Día y volver.
+  const [vistaEvaluacion, setVistaEvaluacion] = useState(VISTA_EVALUACION);
   useEffect(() => {
     if (!currentUser) return undefined;
     const cargar = () => evaluacionApi.avisosCierre().then(setAvisosCierre).catch(() => {});
@@ -186,11 +197,7 @@ function AppContent() {
       students: cg.students.map(s => {
         const history = s.history || [];
         const todayRecord = history.find(h => h.date === todayStr);
-        if (todayRecord) {
-          return { ...s, ...todayRecord };
-        } else {
-          return { ...s, attendance: 'present', mood: 'normal', performance: 'normal', reaction: null, teacherNote: '', homework: 'none', participations: 0 };
-        }
+        return { ...s, ...DIA_LIMPIO, ...todayRecord };
       })
     };
   }, [currentTeacherGroups, selectedGroupId, groups, todayStr]);
@@ -242,15 +249,7 @@ function AppContent() {
             const history = s.history || [];
             const todayIdx = history.findIndex(h => h.date === todayStr);
             
-            const currentRecord = todayIdx >= 0 ? history[todayIdx] : { 
-              date: todayStr, 
-              attendance: s.attendance || 'present', 
-              mood: s.mood || 'normal', 
-              performance: s.performance || 'normal',
-              reaction: s.reaction || null,
-              teacherNote: s.teacherNote || '',
-              homework: s.homework || 'none'
-            };
+            const currentRecord = todayIdx >= 0 ? history[todayIdx] : { date: todayStr, ...DIA_LIMPIO };
             
             const updatedRecord = { ...currentRecord, ...updates };
             
@@ -334,6 +333,7 @@ function AppContent() {
     setActiveRole('teacher');
     setGroups([]);
     setSelectedGroupId(null);
+    setVistaEvaluacion(VISTA_EVALUACION);
     setIsDataLoaded(false);
   };
 
@@ -420,7 +420,7 @@ function AppContent() {
           <TouchableOpacity style={{ flex: 1 }} onPress={() => {
             const primera = avisoVisible.pendientes[0];
             if (primera) setSelectedGroupId(`asig-${primera.asignacion_id}`);
-            setIrASeccion({ seccion: 'promedios', n: Date.now() });
+            setVistaEvaluacion({ seccion: 'promedios', detalle: null });
             setActiveTab('evaluacion');
           }}>
             <Text style={[styles.avisoTexto, { color: activeThemeObj.colors.textMain }]}>⏰ {textoAviso(avisoVisible)}</Text>
@@ -486,7 +486,7 @@ function AppContent() {
               )}
 
               {activeTab === 'evaluacion' && (
-                <Evaluacion group={currentGroup} groups={currentTeacherGroups} onSelectGroup={setSelectedGroupId} showToast={showToast} irASeccion={irASeccion} />
+                <Evaluacion group={currentGroup} groups={currentTeacherGroups} onSelectGroup={setSelectedGroupId} showToast={showToast} vista={vistaEvaluacion} onVista={setVistaEvaluacion} />
               )}
 
               {activeTab === 'reports' && (

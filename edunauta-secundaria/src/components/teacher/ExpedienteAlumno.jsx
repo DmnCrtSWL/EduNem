@@ -7,10 +7,13 @@ import { perfilAlumno } from '../../lib/sesion';
 // Lo que el docente ve del perfil del alumno: alertas, tutores y su propia bitácora.
 const TIPO = {
   asistencia: 'Asistencia', reaccion: 'Reacción', nota: 'Nota', tarea: 'Tarea', sos: 'SOS',
-  evaluacion: 'Evaluación', calificacion_periodo: 'Calificación',
+  participacion: 'Participa', evaluacion: 'Evaluación', calificacion_periodo: 'Calificación',
 };
 const MOOD = { energetic: 'Activo', sad: 'Bajo ánimo', normal: 'Normal' };
 const PERF = { excellent: 'Destacado', doubts: 'Con dudas', difficulty: 'Dificultad mayor', normal: 'Normal' };
+
+const calif = (n) => (n == null ? '—' : Number(n).toFixed(1));
+const colorCalif = (n, c) => (n == null ? c.textMuted : n >= 8 ? c.ok : n >= 6 ? c.warn : c.danger);
 
 function describir(e) {
   const d = e.datos || {};
@@ -18,6 +21,7 @@ function describir(e) {
     case 'asistencia': return d.valor === 'absent' ? 'Falta' : d.valor === 'late' ? 'Retardo' : 'Presente';
     case 'tarea': return d.valor === 'delivered' ? 'Entregó la tarea' : d.valor === 'missing' ? 'No entregó' : 'Sin registrar';
     case 'reaccion': return [d.mood && MOOD[d.mood], d.performance && PERF[d.performance]].filter(Boolean).join(' · ');
+    case 'participacion': return `${d.valor ?? 0} en el día`;
     case 'nota': return d.texto;
     case 'sos': return d.motivo || 'Reporte enviado';
     case 'evaluacion': return [d.rubrica, d.calificacion].filter(Boolean).join(' · ');
@@ -59,7 +63,7 @@ export default function ExpedienteAlumno({ alumnoId }) {
           </View>
         ))}
       </View>
-      <Text style={[styles.muted, { color: c.textMuted, marginTop: -8 }]}>En tus clases con este alumno.</Text>
+      <Text style={[styles.muted, { color: c.textMuted, marginTop: -8 }]}>Todo el ciclo, en tus clases con este alumno.</Text>
 
       {alertas.length > 0 && (
         <View style={[styles.alerta, { backgroundColor: theme.isDark ? 'rgba(217,119,6,0.15)' : '#fffbeb', borderColor: '#fcd34d' }]}>
@@ -70,13 +74,39 @@ export default function ExpedienteAlumno({ alumnoId }) {
         </View>
       )}
 
+      {(perfil.clases || []).map((k) => {
+        const as = k.asistencia;
+        return (
+          <View key={k.asignacion_id} style={{ gap: 8 }}>
+            <Text style={[styles.titulo, { color: c.textMain }]}>{k.materia} · {k.periodo || 'Todo el ciclo'}</Text>
+            <View style={[styles.clase, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
+              {as?.clases > 0 && (
+                <Text style={[styles.muted, { color: c.textMuted }]}>
+                  {as.clases - as.faltas} asistencias · {as.faltas} faltas{as.retardos ? ` · ${as.retardos} retardos` : ''} · {as.porcentaje}%
+                </Text>
+              )}
+              {k.rubros.map((x) => (
+                <View key={x.nombre} style={styles.linea}>
+                  <Text style={{ color: c.textMain, fontSize: 13, flex: 1 }}>{x.nombre} <Text style={{ color: c.textMuted }}>{x.porcentaje}%</Text></Text>
+                  <Text style={{ color: colorCalif(x.promedio, c), fontSize: 14, fontWeight: '700' }}>{calif(x.promedio)}</Text>
+                </View>
+              ))}
+              <View style={[styles.linea, styles.lineaFinal, { borderColor: c.borderLight }]}>
+                <Text style={{ color: c.textMain, fontSize: 14, fontWeight: '800', flex: 1 }}>Promedio general</Text>
+                <Text style={{ color: colorCalif(k.final, c), fontSize: 20, fontWeight: '800' }}>{calif(k.final)}</Text>
+              </View>
+            </View>
+          </View>
+        );
+      })}
+
       <View style={{ gap: 8 }}>
         <Text style={[styles.titulo, { color: c.textMain }]}>Calificaciones firmadas</Text>
         {!(perfil.calificaciones || []).length && (
           <Text style={[styles.muted, { color: c.textMuted }]}>Aparecen aquí cuando cierras y firmas un periodo en Evaluación → Promedios.</Text>
         )}
         {(perfil.calificaciones || []).map((k) => {
-          const col = k.final == null ? c.textMuted : k.final >= 8 ? c.ok : k.final >= 6 ? c.warn : c.danger;
+          const col = colorCalif(k.final, c);
           return (
             <View key={`${k.periodo_id}-${k.materia}`} style={[styles.fila, { backgroundColor: c.bgRow, borderColor: c.borderLight }]}>
               <View style={{ flex: 1 }}>
@@ -140,6 +170,9 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 14, fontWeight: '800' },
   muted: { fontSize: 12 },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 12 },
+  clase: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6 },
+  linea: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  lineaFinal: { borderTopWidth: 1, paddingTop: 8, marginTop: 2 },
   tel: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   evento: { flexDirection: 'row', gap: 10, borderBottomWidth: 1, paddingVertical: 8 },
   eventoTipo: { width: 78, fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },

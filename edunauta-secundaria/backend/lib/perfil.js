@@ -34,10 +34,16 @@ export async function resumenAlumno(alumnoId, { personalId = null } = {}) {
     `WITH ev AS (
        SELECT * FROM alumno_eventos WHERE alumno_id = $1 AND ($2::int IS NULL OR personal_id = $2)
      ),
-     -- Asistencia: el último registro de cada día y clase.
+     -- Asistencia: todas las clases impartidas del ciclo activo. Sin registro
+     -- del alumno = presente (la app solo anota a quien falta o participa).
      asis AS (
-       SELECT DISTINCT ON (fecha, asignacion_id) datos->>'valor' AS valor
-       FROM ev WHERE tipo = 'asistencia' ORDER BY fecha, asignacion_id, creado_en DESC
+       SELECT COALESCE(sa.asistencia, 'present') AS valor
+       FROM inscripciones i
+       JOIN ciclos_escolares c ON c.id = i.ciclo_id AND c.activo
+       JOIN asignaciones s ON s.grupo_id = i.grupo_id AND ($2::int IS NULL OR s.personal_id = $2)
+       JOIN sesiones_clase sc ON sc.asignacion_id = s.id
+       LEFT JOIN sesion_alumnos sa ON sa.sesion_id = sc.id AND sa.alumno_id = i.alumno_id
+       WHERE i.alumno_id = $1
      ),
      tar AS (
        SELECT DISTINCT ON (fecha, asignacion_id) datos->>'valor' AS valor
