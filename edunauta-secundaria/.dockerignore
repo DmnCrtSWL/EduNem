@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-ssr
+.git
+.agents
+.env
+.env.local
+.DS_Store
+*.log
+*.docx
+**/node_modules
+**/dist
+backend/.env
